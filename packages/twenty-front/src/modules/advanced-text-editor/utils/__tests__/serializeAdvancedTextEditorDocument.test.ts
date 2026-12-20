@@ -143,9 +143,7 @@ describe('serializeAdvancedTextEditorDocument', () => {
   it.each(['https://cdn.example.com/logo.png', '{{company.logoUrl}}', ''])(
     'should keep an image whose address is "%s"',
     (src) => {
-      const editor = createBodyEditor([
-        { type: 'image', attrs: { src } },
-      ]);
+      const editor = createBodyEditor([{ type: 'image', attrs: { src } }]);
 
       const { content } = JSON.parse(
         serializeAdvancedTextEditorDocument(editor),

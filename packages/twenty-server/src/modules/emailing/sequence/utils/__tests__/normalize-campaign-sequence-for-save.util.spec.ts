@@ -179,8 +179,9 @@ describe('normalizeCampaignSequenceForSave', () => {
       triggerName: 'Campaign Audience',
     });
     const validation = validateWorkflowStructure(workflowContent);
-    const malformedErrors =
-      validation.errors.filter(isWorkflowValidationIssueBlockingSave);
+    const malformedErrors = validation.errors.filter(
+      isWorkflowValidationIssueBlockingSave,
+    );
 
     expect(malformedErrors).toEqual([]);
   });

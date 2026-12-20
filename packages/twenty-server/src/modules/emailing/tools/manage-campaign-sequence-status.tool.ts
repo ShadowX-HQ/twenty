@@ -9,7 +9,7 @@ import { type ToolOutput } from 'src/engine/core-modules/tool/types/tool-output.
 import { MESSAGE_CAMPAIGN_SEND_ACCESS_POLICY } from 'src/modules/emailing/constants/message-campaign-send-access-policy.constant';
 import { CampaignSequenceLifecycleService } from 'src/modules/emailing/sequence/services/campaign-sequence-lifecycle.service';
 
-const manageCampaignSequenceStatusInputSchema = z.object({
+const manageCampaignSequenceStatusInputSchema = z.strictObject({
   campaignId: z
     .uuid()
     .describe('The UUID of the sequence campaign to transition.'),

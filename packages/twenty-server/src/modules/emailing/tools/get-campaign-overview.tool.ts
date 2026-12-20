@@ -9,7 +9,7 @@ import { MESSAGE_CAMPAIGN_READ_ACCESS_POLICY } from 'src/modules/emailing/consta
 import { CampaignSequenceReportService } from 'src/modules/emailing/sequence/services/campaign-sequence-report.service';
 import { CustomException } from 'src/utils/custom-exception';
 
-const getCampaignOverviewInputSchema = z.object({
+const getCampaignOverviewInputSchema = z.strictObject({
   campaignId: z
     .uuid()
     .describe('The UUID of the messageCampaign record to report on.'),

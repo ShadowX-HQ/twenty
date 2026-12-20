@@ -31,7 +31,7 @@ import { MessageListMemberWorkspaceEntity } from 'src/modules/emailing/standard-
 import { MessageListWorkspaceEntity } from 'src/modules/emailing/standard-objects/message-list.workspace-entity';
 import { CustomException } from 'src/utils/custom-exception';
 
-const listCampaignSendingOptionsInputSchema = z.object({});
+const listCampaignSendingOptionsInputSchema = z.strictObject({});
 
 @DefineTool({
   name: 'list_campaign_sending_options',

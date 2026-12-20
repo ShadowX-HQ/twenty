@@ -124,13 +124,15 @@ const buildFakeRedis = () => {
     },
   );
 
-  const scan = jest.fn(async (_cursor: string, _match: string, pattern: string) => {
-    const regex = new RegExp(
-      `^${pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`,
-    );
+  const scan = jest.fn(
+    async (_cursor: string, _match: string, pattern: string) => {
+      const regex = new RegExp(
+        `^${pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`,
+      );
 
-    return ['0', [...store.keys()].filter((key) => regex.test(key))];
-  });
+      return ['0', [...store.keys()].filter((key) => regex.test(key))];
+    },
+  );
 
   const del = jest.fn(async (...keys: string[]) => {
     for (const key of keys) {
@@ -162,7 +164,8 @@ describe('CampaignSendPacerService', () => {
       maxIntervalSeconds: 600,
     });
     const now = new Date('2026-12-20T19:00:00.000Z');
-    const nextSlotKey = 'campaign:pacer:ws-1:email_group:a@example.com:next-slot';
+    const nextSlotKey =
+      'campaign:pacer:ws-1:email_group:a@example.com:next-slot';
 
     const first = await service.reserveSlot({
       workspaceId: 'ws-1',
@@ -173,9 +176,7 @@ describe('CampaignSendPacerService', () => {
     });
 
     expect(first).toEqual({ admitted: true, executeAt: now });
-    expect(redis.store.get(nextSlotKey)).toBe(
-      String(now.getTime() + 600_000),
-    );
+    expect(redis.store.get(nextSlotKey)).toBe(String(now.getTime() + 600_000));
 
     const second = await service.reserveSlot({
       workspaceId: 'ws-1',
@@ -203,9 +204,7 @@ describe('CampaignSendPacerService', () => {
       retryAt: new Date('2026-12-20T19:20:00.000Z'),
     });
     // Shared next-slot remains strictly one interval after the actual send.
-    expect(redis.store.get(nextSlotKey)).toBe(
-      String(now.getTime() + 600_000),
-    );
+    expect(redis.store.get(nextSlotKey)).toBe(String(now.getTime() + 600_000));
   });
 
   it('retries at next allowed time without going to the back of the wake queue', async () => {

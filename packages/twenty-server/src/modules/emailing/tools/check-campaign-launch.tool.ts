@@ -9,7 +9,7 @@ import { MESSAGE_CAMPAIGN_READ_ACCESS_POLICY } from 'src/modules/emailing/consta
 import { CampaignSequenceLifecycleService } from 'src/modules/emailing/sequence/services/campaign-sequence-lifecycle.service';
 import { CustomException } from 'src/utils/custom-exception';
 
-const checkCampaignLaunchInputSchema = z.object({
+const checkCampaignLaunchInputSchema = z.strictObject({
   campaignId: z
     .uuid()
     .describe('The UUID of the messageCampaign record to validate for launch.'),

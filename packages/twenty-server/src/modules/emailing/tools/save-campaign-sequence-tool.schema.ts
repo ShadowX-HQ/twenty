@@ -293,7 +293,7 @@ const sendingScheduleInputSchema = z.object({
     .optional(),
 });
 
-export const saveCampaignSequenceInputSchema = z.object({
+export const saveCampaignSequenceInputSchema = z.strictObject({
   campaignId: z
     .uuid()
     .optional()

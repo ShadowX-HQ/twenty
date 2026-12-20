@@ -25,7 +25,7 @@ const WAITING_ENROLLMENT_STATUSES: ReadonlySet<CampaignEnrollmentStatus> =
 type CampaignEnrollmentWakeUpPayload = {
   campaignId?: string;
   stepId?: string;
-  purpose?: 'DELAY' | 'SEND_SLOT';
+  purpose?: 'DELAY' | 'SEND_SLOT' | 'SEND_SLOT_RETRY';
 };
 
 @Injectable()

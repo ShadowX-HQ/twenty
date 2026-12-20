@@ -233,4 +233,46 @@ describe('CampaignSequenceExecutionService', () => {
       context: { isHeldForCredits: true },
     });
   });
+
+  it('should arm a SEND_SLOT_RETRY wake-up when paced without reserving the slot', async () => {
+    const {
+      enrollment,
+      stepDispatchService,
+      sendPacerService,
+      pendingWakeUpService,
+      advance,
+    } = setUp();
+    const retryAt = new Date(Date.now() + 600_000);
+
+    sendPacerService.reserveSlot.mockResolvedValue({
+      admitted: false,
+      reason: 'PACED',
+      retryAt,
+    } as never);
+
+    await advance();
+
+    expect(stepDispatchService.dispatchSendEmailStep).not.toHaveBeenCalled();
+    expect(sendPacerService.reserveSlot).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspaceId: 'workspace-id',
+        campaignId: 'campaign-id',
+        isRetry: false,
+      }),
+    );
+    expect(pendingWakeUpService.arm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: {
+          campaignId: 'campaign-id',
+          stepId: FIRST_STEP_ID,
+          purpose: 'SEND_SLOT_RETRY',
+        },
+      }),
+    );
+    expect(enrollment).toMatchObject({
+      status: 'WAITING_SEND_SLOT',
+      currentStepId: FIRST_STEP_ID,
+      nextExecutionAt: retryAt,
+    });
+  });
 });

@@ -2,7 +2,7 @@ export type AdvanceCampaignEnrollmentJobData = {
   workspaceId: string;
   enrollmentId: string;
   expectedStepId?: string;
-  resumedFromPurpose?: 'DELAY' | 'SEND_SLOT';
+  resumedFromPurpose?: 'DELAY' | 'SEND_SLOT' | 'SEND_SLOT_RETRY';
 };
 
 export type MaterializeCampaignEnrollmentsJobData = {

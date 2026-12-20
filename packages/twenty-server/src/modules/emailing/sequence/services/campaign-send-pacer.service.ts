@@ -14,14 +14,16 @@ export type CampaignSendSlotReservation =
   | {
       admitted: false;
       retryAt: Date;
-      reason: 'OUTSIDE_WINDOW' | 'DAILY_CAP';
+      reason: 'OUTSIDE_WINDOW' | 'DAILY_CAP' | 'PACED';
     };
 
-// Atomically reserves a spaced send slot per sender key inside the active window
-// while enforcing optional per-day caps without blocking workers.
+// Only advances nextSlotKey when a send is admitted right now so paused,
+// canceled, or crashed enrollments can never strand future slots. Waiting
+// enrollments stagger on a per-campaign wake cursor instead.
 const RESERVE_CAMPAIGN_SEND_SLOT_LUA = `
 local nextSlotKey = KEYS[1]
 local dailyCountKey = KEYS[2]
+local nextWakeKey = KEYS[3]
 
 local nowMs = tonumber(ARGV[1])
 local windowStartMs = tonumber(ARGV[2])
@@ -30,6 +32,8 @@ local intervalMs = tonumber(ARGV[4])
 local dailyCap = tonumber(ARGV[5])
 local nextSlotTtlSec = tonumber(ARGV[6])
 local dailyTtlSec = tonumber(ARGV[7])
+local wakeTtlSec = tonumber(ARGV[8])
+local isRetry = tonumber(ARGV[9]) == 1
 
 if dailyCap > 0 then
   local currentCount = tonumber(redis.call('GET', dailyCountKey) or '0')
@@ -38,34 +42,70 @@ if dailyCap > 0 then
   end
 end
 
-local storedNext = tonumber(redis.call('GET', nextSlotKey) or '0')
-local candidateMs = nowMs
-if windowStartMs > candidateMs then
-  candidateMs = windowStartMs
+local nextAllowedMs = tonumber(redis.call('GET', nextSlotKey) or '0')
+local readyAtMs = nowMs
+if windowStartMs > readyAtMs then
+  readyAtMs = windowStartMs
 end
-if storedNext > candidateMs then
-  candidateMs = storedNext
-end
-
-if candidateMs >= windowEndMs then
-  return { 0, 'OUTSIDE_WINDOW', candidateMs }
+if nextAllowedMs > readyAtMs then
+  readyAtMs = nextAllowedMs
 end
 
-local newNextSlotMs = candidateMs + intervalMs
-redis.call('SET', nextSlotKey, tostring(newNextSlotMs), 'EX', nextSlotTtlSec)
-
-if dailyCap > 0 then
-  local incremented = redis.call('INCR', dailyCountKey)
-  if incremented == 1 then
-    redis.call('EXPIRE', dailyCountKey, dailyTtlSec)
+if readyAtMs <= nowMs then
+  if nowMs >= windowEndMs then
+    return { 0, 'OUTSIDE_WINDOW', nowMs }
   end
+
+  if intervalMs > 0 then
+    redis.call('SET', nextSlotKey, tostring(nowMs + intervalMs), 'EX', nextSlotTtlSec)
+  end
+
+  if dailyCap > 0 then
+    local incremented = redis.call('INCR', dailyCountKey)
+    if incremented == 1 then
+      redis.call('EXPIRE', dailyCountKey, dailyTtlSec)
+    end
+  end
+
+  return { 1, 'ADMITTED', nowMs }
 end
 
-return { 1, 'ADMITTED', candidateMs }
+if isRetry then
+  return { 0, 'PACED', readyAtMs }
+end
+
+local storedWake = tonumber(redis.call('GET', nextWakeKey) or '0')
+local wakeMs = readyAtMs
+if storedWake > wakeMs then
+  wakeMs = storedWake
+end
+
+local nextWakeStepMs = intervalMs
+if nextWakeStepMs <= 0 then
+  nextWakeStepMs = 1000
+end
+local nextWakeValueMs = wakeMs + nextWakeStepMs
+local effectiveWakeTtlSec = math.max(wakeTtlSec, math.ceil((nextWakeValueMs - nowMs) / 1000) + 86400)
+redis.call('SET', nextWakeKey, tostring(nextWakeValueMs), 'EX', effectiveWakeTtlSec)
+
+return { 0, 'PACED', wakeMs }
 `;
 
-const TWO_DAYS_SECONDS = 2 * 24 * 60 * 60;
-const SEVEN_DAYS_SECONDS = 7 * 24 * 60 * 60;
+const ADVANCE_IF_GREATER_LUA = `
+local key = KEYS[1]
+local candidateMs = tonumber(ARGV[1])
+local ttlSec = tonumber(ARGV[2])
+
+local currentMs = tonumber(redis.call('GET', key) or '0')
+if candidateMs > currentMs then
+  redis.call('SET', key, tostring(candidateMs), 'EX', ttlSec)
+end
+return 1
+`;
+
+const ONE_DAY_SECONDS = 24 * 60 * 60;
+const TWO_DAYS_SECONDS = 2 * ONE_DAY_SECONDS;
+const SEVEN_DAYS_SECONDS = 7 * ONE_DAY_SECONDS;
 
 @Injectable()
 export class CampaignSendPacerService {
@@ -78,13 +118,17 @@ export class CampaignSendPacerService {
 
   async reserveSlot({
     workspaceId,
+    campaignId,
     senderKey,
     schedule,
+    isRetry = false,
     now = new Date(),
   }: {
     workspaceId: string;
+    campaignId?: string;
     senderKey: string;
     schedule: CampaignSendingSchedule;
+    isRetry?: boolean;
     now?: Date;
   }): Promise<CampaignSendSlotReservation> {
     const bounds = this.scheduleWindowService.getCurrentOrNextWindowBounds({
@@ -92,27 +136,21 @@ export class CampaignSendPacerService {
       schedule,
     });
 
-    if (now.getTime() < bounds.windowStart.getTime()) {
-      return {
-        admitted: false,
-        retryAt: bounds.windowStart,
-        reason: 'OUTSIDE_WINDOW',
-      };
-    }
-
     const intervalMs = this.computeIntervalMs(schedule);
     const dailyCap = schedule.pacing.maxSendsPerDayPerChannel ?? 0;
 
     const nextSlotKey = `campaign:pacer:${workspaceId}:${senderKey}:next-slot`;
     const dailyCountKey = `campaign:pacer:${workspaceId}:${senderKey}:daily:${bounds.localDateKey}`;
+    const nextWakeKey = `campaign:pacer:${workspaceId}:${campaignId ?? 'global'}:${senderKey}:next-wake`;
 
     try {
       const client = this.redisClientService.getClient();
       const rawResult = (await client.eval(
         RESERVE_CAMPAIGN_SEND_SLOT_LUA,
-        2,
+        3,
         nextSlotKey,
         dailyCountKey,
+        nextWakeKey,
         String(now.getTime()),
         String(bounds.windowStart.getTime()),
         String(bounds.windowEnd.getTime()),
@@ -120,6 +158,8 @@ export class CampaignSendPacerService {
         String(dailyCap),
         String(SEVEN_DAYS_SECONDS),
         String(TWO_DAYS_SECONDS),
+        String(ONE_DAY_SECONDS),
+        isRetry ? '1' : '0',
       )) as [number, string, number];
 
       const [admittedFlag, status, executeAtMs] = rawResult;
@@ -141,6 +181,39 @@ export class CampaignSendPacerService {
           admitted: false,
           retryAt,
           reason: 'DAILY_CAP',
+        };
+      }
+
+      if (status === 'PACED') {
+        const wakeAt = new Date(Number(executeAtMs));
+        const snappedWakeAt =
+          this.scheduleWindowService.computeNextEligibleSendTime({
+            now: wakeAt,
+            schedule,
+          });
+
+        if (!isRetry && snappedWakeAt.getTime() > wakeAt.getTime()) {
+          const nextAfterSnapMs =
+            snappedWakeAt.getTime() + Math.max(intervalMs, 1_000);
+          const ttlSec = Math.max(
+            ONE_DAY_SECONDS,
+            Math.ceil((nextAfterSnapMs - now.getTime()) / 1_000) +
+              ONE_DAY_SECONDS,
+          );
+
+          await client.eval(
+            ADVANCE_IF_GREATER_LUA,
+            1,
+            nextWakeKey,
+            String(nextAfterSnapMs),
+            String(ttlSec),
+          );
+        }
+
+        return {
+          admitted: false,
+          retryAt: snappedWakeAt,
+          reason: 'PACED',
         };
       }
 
@@ -166,6 +239,42 @@ export class CampaignSendPacerService {
         admitted: true,
         executeAt: now,
       };
+    }
+  }
+
+  async clearCampaignWakeQueue({
+    workspaceId,
+    campaignId,
+  }: {
+    workspaceId: string;
+    campaignId: string;
+  }): Promise<void> {
+    try {
+      const client = this.redisClientService.getClient();
+      const pattern = `campaign:pacer:${workspaceId}:${campaignId}:*:next-wake`;
+      let cursor = '0';
+
+      do {
+        const [nextCursor, keys] = await client.scan(
+          cursor,
+          'MATCH',
+          pattern,
+          'COUNT',
+          100,
+        );
+
+        cursor = nextCursor;
+
+        if (keys.length > 0) {
+          await client.del(...keys);
+        }
+      } while (cursor !== '0');
+    } catch (error) {
+      this.logger.warn(
+        `Failed to clear campaign wake queue for ${campaignId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
     }
   }
 

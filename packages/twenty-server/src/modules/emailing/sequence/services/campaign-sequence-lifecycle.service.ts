@@ -1742,15 +1742,16 @@ export class CampaignSequenceLifecycleService {
         );
       }
 
-      for (const enrollment of runningEnrollments) {
-        await this.pendingWakeUpService.cancel({
-          workspaceId,
-          owner: {
-            type: CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
-            id: enrollment.id,
-          },
-        });
-      }
+      await this.pendingWakeUpService.cancelMany({
+        workspaceId,
+        ownerType: CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
+        ownerIds: runningEnrollments.map(({ id }) => id),
+      });
+
+      await this.executionService.clearCampaignWakeQueue({
+        workspaceId,
+        campaignId: campaign.id,
+      });
 
       return {
         campaignId: campaign.id,
@@ -1817,6 +1818,11 @@ export class CampaignSequenceLifecycleService {
           campaignId: campaign.id,
           status: 'PAUSED',
         },
+      });
+
+      await this.executionService.clearCampaignWakeQueue({
+        workspaceId,
+        campaignId: campaign.id,
       });
 
       const now = new Date();

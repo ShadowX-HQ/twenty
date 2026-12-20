@@ -282,4 +282,23 @@ export class PendingWakeUpService {
       ...(isDefined(key) ? { ownerKey: key } : {}),
     });
   }
+
+  async cancelMany({
+    workspaceId,
+    ownerType,
+    ownerIds,
+  }: {
+    workspaceId: string;
+    ownerType: string;
+    ownerIds: string[];
+  }): Promise<void> {
+    const chunkSize = 500;
+
+    for (let index = 0; index < ownerIds.length; index += chunkSize) {
+      await this.pendingWakeUpRepository.delete(workspaceId, {
+        ownerType,
+        ownerId: In(ownerIds.slice(index, index + chunkSize)),
+      });
+    }
+  }
 }

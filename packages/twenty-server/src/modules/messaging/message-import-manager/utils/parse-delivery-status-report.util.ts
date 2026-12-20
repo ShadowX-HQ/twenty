@@ -128,9 +128,9 @@ const toRecipient = (
   };
 };
 
-export const parseDeliveryStatusReport = (
+export const parseDeliveryStatusReport: (
   parsedEmail: ParsedEmail,
-): DeliveryStatusReport | null => {
+) => DeliveryStatusReport | null = (parsedEmail) => {
   const contentType = parsedEmail.headers.find(
     ({ key }) => key === 'content-type',
   )?.value;

@@ -43,6 +43,7 @@ import chunk from 'lodash.chunk';
 import { In } from 'typeorm';
 import { v4 as uuidv4, v5 as uuidv5 } from 'uuid';
 
+import { ApplicationService } from 'src/engine/core-modules/application/application.service';
 import { type WorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
 import { UserWorkspaceService } from 'src/engine/core-modules/user-workspace/user-workspace.service';
 import { WorkflowVersionStatus as CoreWorkflowVersionStatus } from 'src/engine/core-modules/workflow/entities/workflow-version.entity';
@@ -134,6 +135,7 @@ export class CampaignSequenceLifecycleService {
   private readonly logger = new Logger(CampaignSequenceLifecycleService.name);
 
   constructor(
+    private readonly applicationService: ApplicationService,
     private readonly workspaceOrmManager: WorkspaceOrmManager,
     private readonly pendingWakeUpService: PendingWakeUpService,
     private readonly executionService: CampaignSequenceExecutionService,
@@ -1102,9 +1104,16 @@ export class CampaignSequenceLifecycleService {
       }
     }
 
+    const { workspaceCustomFlatApplication } =
+      await this.applicationService.findWorkspaceTwentyStandardAndCustomApplicationOrThrow(
+        { workspaceId },
+      );
+
     await this.workflowVersionValidationWorkspaceService.assertWorkflowVersionIsActivableOrThrow(
       {
         workspaceId,
+        // campaign system workflows are created under the workspace custom application
+        applicationId: workspaceCustomFlatApplication.id,
         trigger: {
           name: 'Campaign Audience',
           type: 'MANUAL',

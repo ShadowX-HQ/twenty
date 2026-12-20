@@ -1126,9 +1126,9 @@ export class ApplicationMessageSendService {
       );
     }
 
-    const { html, plainText } = await compileOutboundEmailContent(
-      bodyParseResult.document,
-    );
+    const { html, plainText } = await compileOutboundEmailContent({
+      document: bodyParseResult.document,
+    });
 
     if (plainText.length > MAX_APP_MESSAGE_TEXT_LENGTH) {
       throw new MessageChannelException(

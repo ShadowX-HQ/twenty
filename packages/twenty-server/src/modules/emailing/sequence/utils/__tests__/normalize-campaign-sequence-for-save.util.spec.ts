@@ -6,7 +6,7 @@ import {
   parseEmailDocument,
 } from 'twenty-shared/utils';
 import {
-  MALFORMED_WORKFLOW_VALIDATION_ISSUE_CODES,
+  isWorkflowValidationIssueBlockingSave,
   validateWorkflowStructure,
 } from 'twenty-shared/workflow';
 
@@ -179,8 +179,8 @@ describe('normalizeCampaignSequenceForSave', () => {
       triggerName: 'Campaign Audience',
     });
     const validation = validateWorkflowStructure(workflowContent);
-    const malformedErrors = validation.errors.filter((issue) =>
-      MALFORMED_WORKFLOW_VALIDATION_ISSUE_CODES.has(issue.code),
+    const malformedErrors = validation.errors.filter(
+      isWorkflowValidationIssueBlockingSave,
     );
 
     expect(malformedErrors).toEqual([]);

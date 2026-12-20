@@ -1,9 +1,11 @@
+import { useGetMyFirstConnectedAccountIdOfApplication } from '@/accounts/hooks/useGetMyFirstConnectedAccountIdOfApplication';
 import { CampaignConditionMenuItems } from '@/activities/emails/sequence/components/CampaignConditionMenuItems';
 import { useCampaignIdForCurrentWorkflow } from '@/activities/emails/sequence/hooks/useCampaignIdForCurrentWorkflow';
 import { jevAvailabilitySelector } from '@/ai/states/selectors/jevAvailabilitySelector';
 import { isWorkspaceCustomApplication } from '@/applications/utils/isWorkspaceCustomApplication';
 import { currentWorkspaceState } from '@/auth/states/currentWorkspaceState';
 import { logicFunctionsSelector } from '@/logic-functions/states/logicFunctionsSelector';
+import { type LogicFunction } from '@/logic-functions/types/LogicFunction';
 import { useFindManyMcpServers } from '@/mcp-servers/hooks/useFindManyMcpServers';
 import { AgentMenuItem } from '@/side-panel/pages/workflow/action/components/AgentMenuItem';
 import { McpToolMenuItem } from '@/side-panel/pages/workflow/action/components/McpToolMenuItem';
@@ -20,6 +22,7 @@ import { CORE_ACTIONS } from '@/workflow/workflow-steps/workflow-actions/constan
 import { FLOW_ACTIONS } from '@/workflow/workflow-steps/workflow-actions/constants/FlowActions';
 import { HUMAN_INPUT_ACTIONS } from '@/workflow/workflow-steps/workflow-actions/constants/HumanInputActions';
 import { RECORD_ACTIONS } from '@/workflow/workflow-steps/workflow-actions/constants/RecordActions';
+import { getLogicFunctionActionConnectionInput } from '@/workflow/workflow-steps/workflow-actions/logic-function-action/utils/getLogicFunctionActionConnectionInput';
 import { useQuery } from '@apollo/client/react';
 import { useLingui } from '@lingui/react/macro';
 import { Fragment, useState } from 'react';
@@ -145,11 +148,28 @@ export const SidePanelWorkflowSelectAction = ({
     });
   };
 
-  const handleFunctionClick = (logicFunctionId: string) => {
+  const getMyFirstConnectedAccountIdOfApplication =
+    useGetMyFirstConnectedAccountIdOfApplication();
+
+  const handleFunctionClick = (
+    logicFunction: Pick<
+      LogicFunction,
+      'id' | 'applicationId' | 'workflowActionTriggerSettings'
+    >,
+  ) => {
     return selectAction({
       type: 'LOGIC_FUNCTION',
       defaultSettings: {
-        input: { logicFunctionId, logicFunctionInput: {} },
+        input: {
+          logicFunctionId: logicFunction.id,
+          logicFunctionInput: getLogicFunctionActionConnectionInput({
+            inputSchema:
+              logicFunction.workflowActionTriggerSettings?.inputSchema,
+            connectedAccountId: getMyFirstConnectedAccountIdOfApplication(
+              logicFunction.applicationId ?? undefined,
+            ),
+          }),
+        },
       },
     });
   };
@@ -287,7 +307,7 @@ export const SidePanelWorkflowSelectAction = ({
             <ToolMenuItem
               key={fn.id}
               logicFunction={fn}
-              onClick={() => handleFunctionClick(fn.id)}
+              onClick={() => handleFunctionClick(fn)}
             />
           ))}
         </>

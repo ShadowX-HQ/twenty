@@ -7,6 +7,7 @@ import { CacheLockModule } from 'src/engine/core-modules/cache-lock/cache-lock.m
 import { UserWorkspaceModule } from 'src/engine/core-modules/user-workspace/user-workspace.module';
 import { AddPeopleToMessageListJobService } from 'src/modules/emailing/services/add-people-to-message-list-job.service';
 import { AddPeopleToMessageListService } from 'src/modules/emailing/services/add-people-to-message-list.service';
+import { ApplicationModule } from 'src/engine/core-modules/application/application.module';
 import { BillingModule } from 'src/engine/core-modules/billing/billing.module';
 import { EmailingDomainModule } from 'src/engine/core-modules/emailing-domain/emailing-domain.module';
 import { ShortLinkModule } from 'src/engine/core-modules/short-link/short-link.module';
@@ -19,7 +20,7 @@ import { MessagingSendManagerModule } from 'src/modules/messaging/message-outbou
 import { ClickHouseModule } from 'src/database/clickhouse/clickhouse.module';
 import { MetricsModule } from 'src/engine/core-modules/metrics/metrics.module';
 import { UnsubscribeTopicEntity } from 'src/engine/core-modules/emailing-domain/unsubscribe-topic.entity';
-import { FileUrlModule } from 'src/engine/core-modules/file/file-url/file-url.module';
+import { FileModule } from 'src/engine/core-modules/file/file.module';
 import { MessageChannelEntity } from 'src/engine/metadata-modules/message-channel/entities/message-channel.entity';
 import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
 import { CommunicationRotationGroupMetadataModule } from 'src/engine/metadata-modules/communication-rotation-group/communication-rotation-group-metadata.module';
@@ -43,6 +44,7 @@ import { ReconcileCampaignStatsCronJob } from 'src/modules/emailing/crons/jobs/r
 import { MessageListResolver } from 'src/modules/emailing/resolvers/message-list.resolver';
 import { MessageSuppressionResolver } from 'src/modules/emailing/resolvers/message-suppression.resolver';
 import { UnsubscribeTopicResolver } from 'src/modules/emailing/resolvers/unsubscribe-topic.resolver';
+import { CampaignImageService } from 'src/modules/emailing/services/campaign-image.service';
 import { CampaignSendingWorkspaceService } from 'src/modules/emailing/services/campaign-sending-workspace.service';
 import { CampaignVariableService } from 'src/modules/emailing/services/campaign-variable.service';
 import { ThrottlerModule } from 'src/engine/core-modules/throttler/throttler.module';
@@ -107,6 +109,7 @@ import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow
 @Module({
   imports: [
     ActorModule,
+    ApplicationModule,
     CacheLockModule,
     CoreCommonApiModule,
     UserWorkspaceModule,
@@ -115,7 +118,7 @@ import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow
     CommunicationRotationGroupMetadataModule,
     ConnectedAccountMetadataModule,
     MessageChannelMetadataModule,
-    FileUrlModule,
+    FileModule,
     PermissionsModule,
     BillingModule,
     WorkspaceCacheModule,
@@ -141,6 +144,7 @@ import { WorkflowRunModule } from 'src/modules/workflow/workflow-runner/workflow
   ],
   controllers: [UnsubscribeController, CampaignTrackingController],
   providers: [
+    CampaignImageService,
     CampaignVariableService,
     EmailBillingService,
     CampaignSendSlotService,

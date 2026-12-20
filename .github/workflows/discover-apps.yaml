@@ -57,6 +57,8 @@ jobs:
         with:
           json: true
           escape_json: false
+          write_output_files: true
+          output_dir: .github/outputs
           files: |
             packages/twenty-apps/internal/**
             packages/twenty-apps/public/**
@@ -67,7 +69,6 @@ jobs:
           SCOPE: ${{ inputs.scope }}
           CHANGED_ONLY: ${{ inputs.changed-only }}
           EVENT_NAME: ${{ github.event_name }}
-          CHANGED_FILES: ${{ steps.changed-files.outputs.all_changed_files }}
           APPLICATION_INPUT: ${{ inputs.application }}
         run: |
           node <<'NODE'
@@ -78,7 +79,10 @@ jobs:
             ? ['packages/twenty-apps/public']
             : ['packages/twenty-apps/internal', 'packages/twenty-apps/public'];
           const eventName = process.env.EVENT_NAME;
-          const changedFiles = JSON.parse(process.env.CHANGED_FILES || '[]');
+          const changedFilesPath = '.github/outputs/all_changed_files.json';
+          const changedFiles = fs.existsSync(changedFilesPath)
+            ? JSON.parse(fs.readFileSync(changedFilesPath, 'utf8') || '[]')
+            : [];
           const changedApps = new Set();
           for (const file of changedFiles) {
             const match = file.match(/^packages\/twenty-apps\/(?:internal|public)\/([^/]+)\//);

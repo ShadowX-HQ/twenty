@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   kvGet: vi.fn(),
   kvSet: vi.fn(),
   listConnections: vi.fn(),
+  listMessageChannels: vi.fn(),
   consumeLinkedinProfileLookupOrThrow: vi.fn(),
   getUnipileUser: vi.fn(),
   getUserChat: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock('twenty-sdk/logic-function', async (importOriginal) => ({
   ...(await importOriginal<typeof LogicFunctionRuntime>()),
   kv: { get: mocks.kvGet, set: mocks.kvSet },
   listConnections: mocks.listConnections,
+  listMessageChannels: mocks.listMessageChannels,
 }));
 
 vi.mock('@unipile/sdk', () => ({
@@ -92,6 +94,12 @@ const ATTACHMENT = {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.listConnections.mockResolvedValue([OTHER_CONNECTION, CONNECTION]);
+  mocks.listMessageChannels.mockResolvedValue(
+    [CONNECTION, OTHER_CONNECTION].map(({ id }) => ({
+      connectedAccountId: id,
+      isSyncEnabled: true,
+    })),
+  );
   mocks.getUnipileUser.mockResolvedValue({ id: 'ACoGRACE' });
   mocks.getUserChat.mockResolvedValue({
     data: { data: [{ chat_id: 'chat-1' }] },
@@ -123,15 +131,26 @@ describe.each([
   });
 
   it.each([undefined, null, '', '  ', 42, [CONNECTION.id]])(
-    'rejects a missing or invalid account ID (%j)',
+    'falls back to the member own account without an account ID (%j)',
     async (connectedAccountId) => {
-      await expect(
-        runAction({ ...INPUT, connectedAccountId }, CONTEXT),
-      ).rejects.toThrow('connectedAccountId is required.');
-      expect(mocks.listConnections).not.toHaveBeenCalled();
-      expect(mocks.getUnipileUser).not.toHaveBeenCalled();
+      await runAction({ ...INPUT, connectedAccountId }, CONTEXT);
+
+      expect(mocks.getUnipileUser).toHaveBeenCalledExactlyOnceWith({
+        accountId: 'acc_ada',
+        userId: 'Grace-Hopper',
+        deadlineAtMs: expect.any(Number),
+      });
     },
   );
+
+  it('rejects a missing account ID when the member has no account', async () => {
+    mocks.listConnections.mockResolvedValue([OTHER_CONNECTION]);
+
+    await expect(
+      runAction({ ...INPUT, connectedAccountId: undefined }, CONTEXT),
+    ).rejects.toThrow('No LinkedIn account is available to this run.');
+    expect(mocks.getUnipileUser).not.toHaveBeenCalled();
+  });
 
   it.each(['unknown-account', OTHER_CONNECTION.id, CONNECTION.name])(
     'does not fall back when the account ID is unavailable (%s)',
@@ -380,6 +399,18 @@ describe('LinkedIn connection request action', () => {
       });
     },
   );
+
+  it('refuses a note longer than LinkedIn accepts before sending anything', async () => {
+    await expect(
+      linkedinSendConnectionRequestActionHandler(
+        { ...INPUT, note: 'a'.repeat(301) },
+        CONTEXT,
+      ),
+    ).rejects.toThrow(
+      'The note is 301 characters long; LinkedIn accepts at most 300.',
+    );
+    expect(mocks.createRelationRequest).not.toHaveBeenCalled();
+  });
 
   it('fails on a failed invitation without retrying it', async () => {
     mocks.createRelationRequest.mockRejectedValue({

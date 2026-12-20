@@ -3,7 +3,13 @@
 /.idea
 .claude/*
 !.claude/settings.json
-!.claude/skills
+!.claude/skills/
+!.claude/hillclimb/
+.claude/hillclimb/**/traces/
+.claude/hillclimb/**/report.html
+.claude/hillclimb/**/trajectory/
+.claude/hillclimb/**/progress.txt
+.claude/hillclimb/**/baseline/ref/
 .agents/*
 !.agents/skills/
 .gemini/*

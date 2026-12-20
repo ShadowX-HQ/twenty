@@ -12,6 +12,7 @@ import { WorkspaceMigrationValidateBuildAndRunService } from 'src/engine/workspa
 import { msg } from '@lingui/core/macro';
 import { CommandMenuItemAvailabilityType } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
+import { type WorkflowValidationIssue } from 'twenty-shared/workflow';
 import { DataSource } from 'typeorm';
 
 import { InjectCacheStorage } from 'src/engine/core-modules/cache-storage/decorators/cache-storage.decorator';
@@ -85,14 +86,14 @@ export class CoreWorkflowLifecycleWorkspaceService {
   }: {
     workspaceId: string;
     coreWorkflowVersionId: string;
-  }): Promise<boolean> {
-    const coreWorkflowVersion =
+  }): Promise<WorkflowValidationIssue[]> {
+    const loaded =
       await this.coreWorkflowAccessService.findReadableCoreWorkflowVersion({
         workspaceId,
         coreWorkflowVersionId,
       });
 
-    if (!isDefined(coreWorkflowVersion)) {
+    if (!isDefined(loaded)) {
       throw new WorkflowTriggerException(
         `Core workflow version '${coreWorkflowVersionId}' not found`,
         WorkflowTriggerExceptionCode.INVALID_WORKFLOW_VERSION,
@@ -102,15 +103,24 @@ export class CoreWorkflowLifecycleWorkspaceService {
       );
     }
 
-    await this.workflowVersionValidationWorkspaceService.assertWorkflowVersionIsActivableOrThrow(
-      {
-        workspaceId,
-        trigger: coreWorkflowVersion.triggers?.[0] ?? null,
-        steps: coreWorkflowVersion.steps,
-      },
-    );
+    const { coreWorkflowVersion, coreWorkflow } = loaded;
 
-    return true;
+    if (!isDefined(coreWorkflow)) {
+      throw new WorkflowTriggerException(
+        `Core workflow version '${coreWorkflowVersionId}' is not linked to a core workflow`,
+        WorkflowTriggerExceptionCode.INVALID_WORKFLOW_VERSION,
+        {
+          userFriendlyMessage: msg`Workflow version is not correctly linked, please retry later`,
+        },
+      );
+    }
+
+    return this.workflowVersionValidationWorkspaceService.validate({
+      workspaceId,
+      applicationId: coreWorkflow.applicationId,
+      trigger: coreWorkflowVersion.triggers?.[0] ?? null,
+      steps: coreWorkflowVersion.steps,
+    });
   }
 
   async activateCoreWorkflowVersion({
@@ -130,6 +140,7 @@ export class CoreWorkflowLifecycleWorkspaceService {
     await this.workflowVersionValidationWorkspaceService.assertWorkflowVersionIsActivableOrThrow(
       {
         workspaceId,
+        applicationId: coreWorkflow.applicationId,
         trigger,
         steps,
       },

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { campaignStepDelaySchema } from '@/utils/campaign/campaign-sequence-schema';
 import { STEP_RETRY_DELAYS_MS } from '@/workflow/constants/StepRetryDelaysMs';
 
-export const baseWorkflowActionSettingsSchema = z.object({
+export const baseWorkflowActionSettingsSchema = z.strictObject({
   input: z
     .looseObject({})
     .describe(
@@ -15,8 +15,8 @@ export const baseWorkflowActionSettingsSchema = z.object({
       'Schema defining the output data structure. This data can be referenced in subsequent steps using {{stepId.fieldName}}.',
     ),
   delayBefore: campaignStepDelaySchema.optional(),
-  errorHandlingOptions: z.object({
-    retryOnFailure: z.object({
+  errorHandlingOptions: z.strictObject({
+    retryOnFailure: z.strictObject({
       value: z.preprocess(
         (value) => (typeof value === 'boolean' ? Number(value) : value),
         z
@@ -29,7 +29,7 @@ export const baseWorkflowActionSettingsSchema = z.object({
           ),
       ),
     }),
-    continueOnFailure: z.object({
+    continueOnFailure: z.strictObject({
       value: z
         .boolean()
         .describe('Whether to continue to the next step if this action fails.'),

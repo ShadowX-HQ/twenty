@@ -34,6 +34,7 @@ local nextSlotTtlSec = tonumber(ARGV[6])
 local dailyTtlSec = tonumber(ARGV[7])
 local wakeTtlSec = tonumber(ARGV[8])
 local isRetry = tonumber(ARGV[9]) == 1
+local nextWindowStartMs = tonumber(ARGV[10])
 
 if dailyCap > 0 then
   local currentCount = tonumber(redis.call('GET', dailyCountKey) or '0')
@@ -71,6 +72,9 @@ if readyAtMs <= nowMs then
 end
 
 if isRetry then
+  if readyAtMs >= windowEndMs and readyAtMs < nextWindowStartMs then
+    return { 0, 'PACED', nextWindowStartMs }
+  end
   return { 0, 'PACED', readyAtMs }
 end
 
@@ -78,6 +82,10 @@ local storedWake = tonumber(redis.call('GET', nextWakeKey) or '0')
 local wakeMs = readyAtMs
 if storedWake > wakeMs then
   wakeMs = storedWake
+end
+
+if wakeMs >= windowEndMs and wakeMs < nextWindowStartMs then
+  wakeMs = nextWindowStartMs
 end
 
 local nextWakeStepMs = intervalMs
@@ -135,6 +143,10 @@ export class CampaignSendPacerService {
       now,
       schedule,
     });
+    const nextWindow = this.scheduleWindowService.getCurrentOrNextWindowBounds({
+      now: new Date(bounds.windowEnd.getTime() + 1_000),
+      schedule,
+    });
 
     const intervalMs = this.computeIntervalMs(schedule);
     const dailyCap = schedule.pacing.maxSendsPerDayPerChannel ?? 0;
@@ -160,6 +172,7 @@ export class CampaignSendPacerService {
         String(TWO_DAYS_SECONDS),
         String(ONE_DAY_SECONDS),
         isRetry ? '1' : '0',
+        String(nextWindow.windowStart.getTime()),
       )) as [number, string, number];
 
       const [admittedFlag, status, executeAtMs] = rawResult;
@@ -192,22 +205,32 @@ export class CampaignSendPacerService {
             schedule,
           });
 
-        if (!isRetry && snappedWakeAt.getTime() > wakeAt.getTime()) {
-          const nextAfterSnapMs =
-            snappedWakeAt.getTime() + Math.max(intervalMs, 1_000);
-          const ttlSec = Math.max(
-            ONE_DAY_SECONDS,
-            Math.ceil((nextAfterSnapMs - now.getTime()) / 1_000) +
+        if (snappedWakeAt.getTime() > wakeAt.getTime()) {
+          if (!isRetry) {
+            const nextAfterSnapMs =
+              snappedWakeAt.getTime() + Math.max(intervalMs, 1_000);
+            const ttlSec = Math.max(
               ONE_DAY_SECONDS,
-          );
+              Math.ceil((nextAfterSnapMs - now.getTime()) / 1_000) +
+                ONE_DAY_SECONDS,
+            );
 
-          await client.eval(
-            ADVANCE_IF_GREATER_LUA,
-            1,
-            nextWakeKey,
-            String(nextAfterSnapMs),
-            String(ttlSec),
-          );
+            await client.eval(
+              ADVANCE_IF_GREATER_LUA,
+              1,
+              nextWakeKey,
+              String(nextAfterSnapMs),
+              String(ttlSec),
+            );
+          }
+
+          // Crossed a window gap past nextWindowStartMs; drop SEND_SLOT_RETRY
+          // so concurrent callers re-stagger instead of looping together.
+          return {
+            admitted: false,
+            retryAt: snappedWakeAt,
+            reason: 'OUTSIDE_WINDOW',
+          };
         }
 
         return {
@@ -216,12 +239,6 @@ export class CampaignSendPacerService {
           reason: 'PACED',
         };
       }
-
-      const nextWindow =
-        this.scheduleWindowService.getCurrentOrNextWindowBounds({
-          now: new Date(bounds.windowEnd.getTime() + 1_000),
-          schedule,
-        });
 
       return {
         admitted: false,

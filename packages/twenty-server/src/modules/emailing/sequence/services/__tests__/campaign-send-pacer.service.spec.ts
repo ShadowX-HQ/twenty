@@ -68,6 +68,7 @@ const buildFakeRedis = () => {
       const dailyTtlSec = Number(args[6]);
       const wakeTtlSec = Number(args[7]);
       const isRetry = Number(args[8]) === 1;
+      const nextWindowStartMs = Number(args[9]);
 
       if (dailyCap > 0) {
         const currentCount = Number(store.get(dailyCountKey) ?? '0');
@@ -103,11 +104,21 @@ const buildFakeRedis = () => {
       }
 
       if (isRetry) {
-        return [0, 'PACED', readyAtMs];
+        const snappedRetryMs =
+          readyAtMs >= windowEndMs && readyAtMs < nextWindowStartMs
+            ? nextWindowStartMs
+            : readyAtMs;
+
+        return [0, 'PACED', snappedRetryMs];
       }
 
       const storedWake = Number(store.get(nextWakeKey) ?? '0');
-      const wakeMs = Math.max(readyAtMs, storedWake);
+      let wakeMs = Math.max(readyAtMs, storedWake);
+
+      if (wakeMs >= windowEndMs && wakeMs < nextWindowStartMs) {
+        wakeMs = nextWindowStartMs;
+      }
+
       const stepMs = intervalMs > 0 ? intervalMs : 1_000;
       const nextWakeValueMs = wakeMs + stepMs;
 
@@ -254,7 +265,7 @@ describe('CampaignSendPacerService', () => {
   });
 
   it('snaps staggered wake times across closed window gaps without piling up', async () => {
-    const { service } = createService();
+    const { redis, service } = createService();
     const schedule = buildSchedule({
       minIntervalSeconds: 600,
       maxIntervalSeconds: 600,
@@ -300,6 +311,89 @@ describe('CampaignSendPacerService', () => {
       admitted: false,
       reason: 'PACED',
       retryAt: new Date('2026-12-21T09:10:00.000Z'),
+    });
+    // Snapping happened in a single Lua EVAL with no follow-up adjustment.
+    expect(redis.client.eval).toHaveBeenCalledTimes(3);
+  });
+
+  it('returns OUTSIDE_WINDOW when wake cursor crosses a later closed gap', async () => {
+    const { redis, service } = createService();
+    const schedule = buildSchedule({
+      minIntervalSeconds: 600,
+      maxIntervalSeconds: 600,
+      windows: [
+        {
+          daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+          startTime: '09:00',
+          endTime: '10:00',
+        },
+      ],
+    });
+    const now = new Date('2026-12-20T09:55:00.000Z');
+
+    // Put the sender in cooldown and simulate a wake cursor past day 2's close.
+    redis.store.set(
+      'campaign:pacer:ws-1:email_group:a@example.com:next-slot',
+      String(new Date('2026-12-20T10:05:00.000Z').getTime()),
+    );
+    redis.store.set(
+      'campaign:pacer:ws-1:camp-1:email_group:a@example.com:next-wake',
+      String(new Date('2026-12-21T10:05:00.000Z').getTime()),
+    );
+
+    const result = await service.reserveSlot({
+      workspaceId: 'ws-1',
+      campaignId: 'camp-1',
+      senderKey: 'email_group:a@example.com',
+      schedule,
+      now,
+    });
+
+    expect(result).toEqual({
+      admitted: false,
+      reason: 'OUTSIDE_WINDOW',
+      retryAt: new Date('2026-12-22T09:00:00.000Z'),
+    });
+    expect(
+      redis.store.get(
+        'campaign:pacer:ws-1:camp-1:email_group:a@example.com:next-wake',
+      ),
+    ).toBe(String(new Date('2026-12-22T09:10:00.000Z').getTime()));
+  });
+
+  it('snaps isRetry cooldown times across the immediate closed window gap', async () => {
+    const { redis, service } = createService();
+    const schedule = buildSchedule({
+      minIntervalSeconds: 600,
+      maxIntervalSeconds: 600,
+      windows: [
+        {
+          daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+          startTime: '09:00',
+          endTime: '17:00',
+        },
+      ],
+    });
+    const now = new Date('2026-12-20T16:55:00.000Z');
+
+    redis.store.set(
+      'campaign:pacer:ws-1:email_group:a@example.com:next-slot',
+      String(new Date('2026-12-20T17:05:00.000Z').getTime()),
+    );
+
+    const retried = await service.reserveSlot({
+      workspaceId: 'ws-1',
+      campaignId: 'camp-1',
+      senderKey: 'email_group:a@example.com',
+      schedule,
+      isRetry: true,
+      now,
+    });
+
+    expect(retried).toEqual({
+      admitted: false,
+      reason: 'PACED',
+      retryAt: new Date('2026-12-21T09:00:00.000Z'),
     });
   });
 

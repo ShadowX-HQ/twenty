@@ -1694,70 +1694,75 @@ export class CampaignSequenceLifecycleService {
   }): Promise<{ campaignId: string; status: MessageCampaignStatus }> {
     const authContext = buildSystemAuthContext(workspaceId);
 
-    return this.workspaceOrmManager.executeInWorkspaceContext(async () => {
-      const campaignRepo =
-        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
-          MessageCampaignWorkspaceEntity,
-        );
-      const campaign = await campaignRepo.findOneBy({ id: campaignId });
+    return this.cacheLockService.withLock(
+      () =>
+        this.workspaceOrmManager.executeInWorkspaceContext(async () => {
+          const campaignRepo =
+            this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+              MessageCampaignWorkspaceEntity,
+            );
+          const campaign = await campaignRepo.findOneBy({ id: campaignId });
 
-      if (!isDefined(campaign)) {
-        throw new EmailingDomainException(
-          `Campaign ${campaignId} not found`,
-          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_FOUND,
-        );
-      }
+          if (!isDefined(campaign)) {
+            throw new EmailingDomainException(
+              `Campaign ${campaignId} not found`,
+              EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_FOUND,
+            );
+          }
 
-      if (campaign.status !== MessageCampaignStatus.ACTIVE) {
-        throw new EmailingDomainException(
-          `Only ACTIVE campaigns can be paused (current: ${campaign.status})`,
-          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
-        );
-      }
+          if (campaign.status !== MessageCampaignStatus.ACTIVE) {
+            throw new EmailingDomainException(
+              `Only ACTIVE campaigns can be paused (current: ${campaign.status})`,
+              EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
+            );
+          }
 
-      await campaignRepo.update(campaign.id, {
-        status: MessageCampaignStatus.PAUSED,
-      });
+          await campaignRepo.update(campaign.id, {
+            status: MessageCampaignStatus.PAUSED,
+          });
 
-      const enrollmentRepo =
-        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
-          CampaignEnrollmentWorkspaceEntity,
-          { shouldSkipEventEmission: true },
-        );
+          const enrollmentRepo =
+            this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+              CampaignEnrollmentWorkspaceEntity,
+              { shouldSkipEventEmission: true },
+            );
 
-      const runningEnrollments = await enrollmentRepo.find({
-        where: {
-          campaignId: campaign.id,
-          status: In(RUNNABLE_CAMPAIGN_ENROLLMENT_STATUSES),
-        },
-        select: ['id'],
-      });
+          const runningEnrollments = await enrollmentRepo.find({
+            where: {
+              campaignId: campaign.id,
+              status: In(RUNNABLE_CAMPAIGN_ENROLLMENT_STATUSES),
+            },
+            select: ['id'],
+          });
 
-      // One statement per status so an enrollment that finishes meanwhile is
-      // left alone and each paused one remembers what it was doing.
-      for (const status of RUNNABLE_CAMPAIGN_ENROLLMENT_STATUSES) {
-        await enrollmentRepo.update(
-          { campaignId: campaign.id, status },
-          { status: 'PAUSED', pausedPriorStatus: status },
-        );
-      }
+          // One statement per status so an enrollment that finishes meanwhile is
+          // left alone and each paused one remembers what it was doing.
+          for (const status of RUNNABLE_CAMPAIGN_ENROLLMENT_STATUSES) {
+            await enrollmentRepo.update(
+              { campaignId: campaign.id, status },
+              { status: 'PAUSED', pausedPriorStatus: status },
+            );
+          }
 
-      await this.pendingWakeUpService.cancelMany({
-        workspaceId,
-        ownerType: CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
-        ownerIds: runningEnrollments.map(({ id }) => id),
-      });
+          await this.pendingWakeUpService.cancelMany({
+            workspaceId,
+            ownerType: CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
+            ownerIds: runningEnrollments.map(({ id }) => id),
+          });
 
-      await this.executionService.clearCampaignWakeQueue({
-        workspaceId,
-        campaignId: campaign.id,
-      });
+          await this.executionService.clearCampaignWakeQueue({
+            workspaceId,
+            campaignId: campaign.id,
+          });
 
-      return {
-        campaignId: campaign.id,
-        status: MessageCampaignStatus.PAUSED,
-      };
-    }, authContext);
+          return {
+            campaignId: campaign.id,
+            status: MessageCampaignStatus.PAUSED,
+          };
+        }, authContext),
+      `campaign-lifecycle:${workspaceId}:${campaignId}`,
+      { ms: 200, maxRetries: 100 },
+    );
   }
 
   async resumeSequence({
@@ -1769,152 +1774,160 @@ export class CampaignSequenceLifecycleService {
   }): Promise<{ campaignId: string; status: MessageCampaignStatus }> {
     const authContext = buildSystemAuthContext(workspaceId);
 
-    return this.workspaceOrmManager.executeInWorkspaceContext(async () => {
-      const campaignRepo =
-        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
-          MessageCampaignWorkspaceEntity,
-        );
-      const campaign = await campaignRepo.findOneBy({ id: campaignId });
+    return this.cacheLockService.withLock(
+      () =>
+        this.workspaceOrmManager.executeInWorkspaceContext(async () => {
+          const campaignRepo =
+            this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+              MessageCampaignWorkspaceEntity,
+            );
+          const campaign = await campaignRepo.findOneBy({ id: campaignId });
 
-      if (!isDefined(campaign)) {
-        throw new EmailingDomainException(
-          `Campaign ${campaignId} not found`,
-          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_FOUND,
-        );
-      }
-
-      if (campaign.status !== MessageCampaignStatus.PAUSED) {
-        throw new EmailingDomainException(
-          `Only PAUSED campaigns can be resumed (current: ${campaign.status})`,
-          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
-        );
-      }
-
-      const sequence = await this.compileSequenceOrThrow({
-        workspaceId,
-        campaign,
-      });
-
-      await campaignRepo.update(campaign.id, {
-        status: MessageCampaignStatus.ACTIVE,
-        sequenceDefinition: sequence,
-        publishedSequenceDefinition: sequence,
-      });
-
-      const enrollmentRepo =
-        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
-          CampaignEnrollmentWorkspaceEntity,
-          { shouldSkipEventEmission: true },
-        );
-
-      // Left running with no wake-up when a job saw the campaign already paused.
-      const strandedEnrollments = await enrollmentRepo.find({
-        where: { campaignId: campaign.id, status: In(['ENROLLED', 'ACTIVE']) },
-        select: ['id', 'currentStepId'],
-      });
-
-      const pausedEnrollments = await enrollmentRepo.find({
-        where: {
-          campaignId: campaign.id,
-          status: 'PAUSED',
-        },
-      });
-
-      await this.executionService.clearCampaignWakeQueue({
-        workspaceId,
-        campaignId: campaign.id,
-      });
-
-      const now = new Date();
-
-      for (const enrollment of pausedEnrollments) {
-        const restoredStatus: CampaignEnrollmentStatus =
-          enrollment.pausedPriorStatus ?? 'ACTIVE';
-
-        if (
-          restoredStatus === 'WAITING_DELAY' &&
-          !isDefined(enrollment.context?.pendingWorkflowRun) &&
-          isDefined(enrollment.nextExecutionAt) &&
-          enrollment.nextExecutionAt.getTime() > now.getTime() &&
-          isDefined(enrollment.currentStepId)
-        ) {
-          const restored = await enrollmentRepo.update(
-            { id: enrollment.id, status: 'PAUSED' },
-            { status: 'WAITING_DELAY', pausedPriorStatus: null },
-          );
-
-          if ((restored.affected ?? 0) === 0) {
-            continue;
+          if (!isDefined(campaign)) {
+            throw new EmailingDomainException(
+              `Campaign ${campaignId} not found`,
+              EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_FOUND,
+            );
           }
 
-          await this.pendingWakeUpService.arm({
+          if (campaign.status !== MessageCampaignStatus.PAUSED) {
+            throw new EmailingDomainException(
+              `Only PAUSED campaigns can be resumed (current: ${campaign.status})`,
+              EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
+            );
+          }
+
+          const sequence = await this.compileSequenceOrThrow({
             workspaceId,
-            owner: {
-              type: CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
-              id: enrollment.id,
-              key: `${enrollment.currentStepId}:delay`,
-            },
-            condition: {
-              type: 'TIME',
-              resumeAt: enrollment.nextExecutionAt.toISOString(),
-            },
-            payload: {
+            campaign,
+          });
+
+          await campaignRepo.update(campaign.id, {
+            status: MessageCampaignStatus.ACTIVE,
+            sequenceDefinition: sequence,
+            publishedSequenceDefinition: sequence,
+          });
+
+          const enrollmentRepo =
+            this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+              CampaignEnrollmentWorkspaceEntity,
+              { shouldSkipEventEmission: true },
+            );
+
+          // Left running with no wake-up when a job saw the campaign already paused.
+          const strandedEnrollments = await enrollmentRepo.find({
+            where: {
               campaignId: campaign.id,
-              stepId: enrollment.currentStepId,
-              purpose: 'DELAY',
+              status: In(['ENROLLED', 'ACTIVE']),
+            },
+            select: ['id', 'currentStepId'],
+          });
+
+          const pausedEnrollments = await enrollmentRepo.find({
+            where: {
+              campaignId: campaign.id,
+              status: 'PAUSED',
             },
           });
 
-          continue;
-        }
+          await this.executionService.clearCampaignWakeQueue({
+            workspaceId,
+            campaignId: campaign.id,
+          });
 
-        const wasWaiting =
-          restoredStatus === 'WAITING_DELAY' ||
-          restoredStatus === 'WAITING_SEND_SLOT';
+          const now = new Date();
 
-        // Past-due work goes back through the pacer so resume does not burst.
-        const restored = await enrollmentRepo.update(
-          { id: enrollment.id, status: 'PAUSED' },
-          {
-            status: 'ACTIVE',
-            pausedPriorStatus: null,
-            ...(wasWaiting ? { currentStepPhase: 'EXECUTING' } : {}),
-          },
-        );
+          for (const enrollment of pausedEnrollments) {
+            const restoredStatus: CampaignEnrollmentStatus =
+              enrollment.pausedPriorStatus ?? 'ACTIVE';
 
-        if ((restored.affected ?? 0) === 0) {
-          continue;
-        }
+            if (
+              restoredStatus === 'WAITING_DELAY' &&
+              !isDefined(enrollment.context?.pendingWorkflowRun) &&
+              isDefined(enrollment.nextExecutionAt) &&
+              enrollment.nextExecutionAt.getTime() > now.getTime() &&
+              isDefined(enrollment.currentStepId)
+            ) {
+              const restored = await enrollmentRepo.update(
+                { id: enrollment.id, status: 'PAUSED' },
+                { status: 'WAITING_DELAY', pausedPriorStatus: null },
+              );
 
-        await this.enrollmentQueueService.queueAdvance({
-          workspaceId,
-          enrollmentId: enrollment.id,
-          expectedStepId: enrollment.currentStepId ?? undefined,
-          resumedFromPurpose:
-            restoredStatus === 'WAITING_DELAY' ? 'DELAY' : undefined,
-        });
-      }
+              if ((restored.affected ?? 0) === 0) {
+                continue;
+              }
 
-      for (const enrollment of strandedEnrollments) {
-        await this.enrollmentQueueService.queueAdvance({
-          workspaceId,
-          enrollmentId: enrollment.id,
-          expectedStepId: enrollment.currentStepId ?? undefined,
-        });
-      }
+              await this.pendingWakeUpService.arm({
+                workspaceId,
+                owner: {
+                  type: CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
+                  id: enrollment.id,
+                  key: `${enrollment.currentStepId}:delay`,
+                },
+                condition: {
+                  type: 'TIME',
+                  resumeAt: enrollment.nextExecutionAt.toISOString(),
+                },
+                payload: {
+                  campaignId: campaign.id,
+                  stepId: enrollment.currentStepId,
+                  purpose: 'DELAY',
+                },
+              });
 
-      if (campaign.enrollmentMode === 'CONTINUOUS') {
-        await this.enrollmentQueueService.queueListEnrollmentSync({
-          workspaceId,
-          campaignId: campaign.id,
-        });
-      }
+              continue;
+            }
 
-      return {
-        campaignId: campaign.id,
-        status: MessageCampaignStatus.ACTIVE,
-      };
-    }, authContext);
+            const wasWaiting =
+              restoredStatus === 'WAITING_DELAY' ||
+              restoredStatus === 'WAITING_SEND_SLOT';
+
+            // Past-due work goes back through the pacer so resume does not burst.
+            const restored = await enrollmentRepo.update(
+              { id: enrollment.id, status: 'PAUSED' },
+              {
+                status: 'ACTIVE',
+                pausedPriorStatus: null,
+                ...(wasWaiting ? { currentStepPhase: 'EXECUTING' } : {}),
+              },
+            );
+
+            if ((restored.affected ?? 0) === 0) {
+              continue;
+            }
+
+            await this.enrollmentQueueService.queueAdvance({
+              workspaceId,
+              enrollmentId: enrollment.id,
+              expectedStepId: enrollment.currentStepId ?? undefined,
+              resumedFromPurpose:
+                restoredStatus === 'WAITING_DELAY' ? 'DELAY' : undefined,
+            });
+          }
+
+          for (const enrollment of strandedEnrollments) {
+            await this.enrollmentQueueService.queueAdvance({
+              workspaceId,
+              enrollmentId: enrollment.id,
+              expectedStepId: enrollment.currentStepId ?? undefined,
+            });
+          }
+
+          if (campaign.enrollmentMode === 'CONTINUOUS') {
+            await this.enrollmentQueueService.queueListEnrollmentSync({
+              workspaceId,
+              campaignId: campaign.id,
+            });
+          }
+
+          return {
+            campaignId: campaign.id,
+            status: MessageCampaignStatus.ACTIVE,
+          };
+        }, authContext),
+      `campaign-lifecycle:${workspaceId}:${campaignId}`,
+      { ms: 200, maxRetries: 100 },
+    );
   }
 
   async cancelSequence({
@@ -1926,73 +1939,83 @@ export class CampaignSequenceLifecycleService {
   }): Promise<{ campaignId: string; status: MessageCampaignStatus }> {
     const authContext = buildSystemAuthContext(workspaceId);
 
-    return this.workspaceOrmManager.executeInWorkspaceContext(async () => {
-      const campaignRepo =
-        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
-          MessageCampaignWorkspaceEntity,
-        );
-      const campaign = await campaignRepo.findOneBy({ id: campaignId });
+    return this.cacheLockService.withLock(
+      () =>
+        this.workspaceOrmManager.executeInWorkspaceContext(async () => {
+          const campaignRepo =
+            this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+              MessageCampaignWorkspaceEntity,
+            );
+          const campaign = await campaignRepo.findOneBy({ id: campaignId });
 
-      if (!isDefined(campaign)) {
-        throw new EmailingDomainException(
-          `Campaign ${campaignId} not found`,
-          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_FOUND,
-        );
-      }
+          if (!isDefined(campaign)) {
+            throw new EmailingDomainException(
+              `Campaign ${campaignId} not found`,
+              EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_FOUND,
+            );
+          }
 
-      if (
-        campaign.status !== MessageCampaignStatus.SCHEDULED &&
-        campaign.status !== MessageCampaignStatus.ACTIVE &&
-        campaign.status !== MessageCampaignStatus.PAUSED
-      ) {
-        throw new EmailingDomainException(
-          `Campaign ${campaignId} cannot be canceled from status ${campaign.status}`,
-          EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
-        );
-      }
+          if (
+            campaign.status !== MessageCampaignStatus.SCHEDULED &&
+            campaign.status !== MessageCampaignStatus.ACTIVE &&
+            campaign.status !== MessageCampaignStatus.PAUSED
+          ) {
+            throw new EmailingDomainException(
+              `Campaign ${campaignId} cannot be canceled from status ${campaign.status}`,
+              EmailingDomainExceptionCode.MESSAGE_CAMPAIGN_NOT_SENDABLE,
+            );
+          }
 
-      const nextStatus =
-        campaign.status === MessageCampaignStatus.SCHEDULED
-          ? MessageCampaignStatus.DRAFT
-          : MessageCampaignStatus.CANCELED;
+          const nextStatus =
+            campaign.status === MessageCampaignStatus.SCHEDULED
+              ? MessageCampaignStatus.DRAFT
+              : MessageCampaignStatus.CANCELED;
 
-      await campaignRepo.update(campaign.id, {
-        status: nextStatus,
-        scheduledAt: null,
-      });
+          await campaignRepo.update(campaign.id, {
+            status: nextStatus,
+            scheduledAt: null,
+          });
 
-      const enrollmentRepo =
-        this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
-          CampaignEnrollmentWorkspaceEntity,
-          { shouldSkipEventEmission: true },
-        );
+          const enrollmentRepo =
+            this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+              CampaignEnrollmentWorkspaceEntity,
+              { shouldSkipEventEmission: true },
+            );
 
-      const nonTerminal = await enrollmentRepo.find({
-        where: {
-          campaignId: campaign.id,
-          status: In(NON_TERMINAL_CAMPAIGN_ENROLLMENT_STATUSES),
-        },
-        select: ['id'],
-      });
+          const nonTerminal = await enrollmentRepo.find({
+            where: {
+              campaignId: campaign.id,
+              status: In(NON_TERMINAL_CAMPAIGN_ENROLLMENT_STATUSES),
+            },
+            select: ['id'],
+          });
 
-      for (const { id } of nonTerminal) {
-        await this.cancelEnrollment({
-          workspaceId,
-          enrollmentId: id,
-          exitReason: 'CAMPAIGN_CANCELED',
-        });
-      }
+          for (const { id } of nonTerminal) {
+            await this.cancelEnrollment({
+              workspaceId,
+              enrollmentId: id,
+              exitReason: 'CAMPAIGN_CANCELED',
+            });
+          }
 
-      await this.executionService.refreshCampaignProgress({
-        workspaceId,
-        campaignId: campaign.id,
-      });
+          await this.executionService.clearCampaignWakeQueue({
+            workspaceId,
+            campaignId: campaign.id,
+          });
 
-      return {
-        campaignId: campaign.id,
-        status: nextStatus,
-      };
-    }, authContext);
+          await this.executionService.refreshCampaignProgress({
+            workspaceId,
+            campaignId: campaign.id,
+          });
+
+          return {
+            campaignId: campaign.id,
+            status: nextStatus,
+          };
+        }, authContext),
+      `campaign-lifecycle:${workspaceId}:${campaignId}`,
+      { ms: 200, maxRetries: 100 },
+    );
   }
 
   async stopEnrollment({

@@ -216,6 +216,7 @@ export class CampaignSequenceExecutionService {
         const hasCompletedDelay =
           resumedPurpose === 'DELAY' ||
           resumedPurpose === 'SEND_SLOT' ||
+          resumedPurpose === 'SEND_SLOT_RETRY' ||
           currentPhase === 'WAITING_SEND_SLOT' ||
           currentPhase === 'EXECUTING';
 
@@ -490,7 +491,6 @@ export class CampaignSequenceExecutionService {
                 enrollmentId: enrollment.id,
                 stepId: step.id,
                 resumeAt: rotationResolution.retryAt,
-                isSlotReserved: false,
                 context,
                 stepHistory,
               });
@@ -559,7 +559,6 @@ export class CampaignSequenceExecutionService {
             enrollmentId: enrollment.id,
             stepId: step.id,
             resumeAt: deferral.retryAt,
-            isSlotReserved: false,
             context: { ...context, isHeldForCredits: true },
             stepHistory,
           });
@@ -576,8 +575,10 @@ export class CampaignSequenceExecutionService {
             this.stepDispatchService.resolveSenderKey(step);
           const slot = await this.sendPacerService.reserveSlot({
             workspaceId: data.workspaceId,
+            campaignId: campaign.id,
             senderKey,
             schedule,
+            isRetry: resumedPurpose === 'SEND_SLOT_RETRY',
             now,
           });
 
@@ -588,7 +589,8 @@ export class CampaignSequenceExecutionService {
               enrollmentId: enrollment.id,
               stepId: step.id,
               resumeAt: slot.retryAt,
-              isSlotReserved: false,
+              wakeUpPurpose:
+                slot.reason === 'PACED' ? 'SEND_SLOT_RETRY' : undefined,
               context,
               stepHistory,
             });
@@ -606,7 +608,7 @@ export class CampaignSequenceExecutionService {
               enrollmentId: enrollment.id,
               stepId: step.id,
               resumeAt: slot.executeAt,
-              isSlotReserved: true,
+              wakeUpPurpose: 'SEND_SLOT',
               context,
               stepHistory,
             });
@@ -629,7 +631,6 @@ export class CampaignSequenceExecutionService {
             enrollmentId: enrollment.id,
             stepId: step.id,
             resumeAt: nextWindowAt,
-            isSlotReserved: false,
             context,
             stepHistory,
           });
@@ -670,7 +671,6 @@ export class CampaignSequenceExecutionService {
             enrollmentId: enrollment.id,
             stepId: step.id,
             resumeAt: dispatchResult.retryAt,
-            isSlotReserved: false,
             context,
             stepHistory,
           });
@@ -926,13 +926,26 @@ export class CampaignSequenceExecutionService {
     });
   }
 
+  async clearCampaignWakeQueue({
+    workspaceId,
+    campaignId,
+  }: {
+    workspaceId: string;
+    campaignId: string;
+  }): Promise<void> {
+    await this.sendPacerService.clearCampaignWakeQueue({
+      workspaceId,
+      campaignId,
+    });
+  }
+
   private async armSendSlotWakeUp({
     workspaceId,
     campaignId,
     enrollmentId,
     stepId,
     resumeAt,
-    isSlotReserved,
+    wakeUpPurpose,
     context,
     stepHistory,
   }: {
@@ -941,7 +954,7 @@ export class CampaignSequenceExecutionService {
     enrollmentId: string;
     stepId: string;
     resumeAt: Date;
-    isSlotReserved: boolean;
+    wakeUpPurpose?: 'SEND_SLOT' | 'SEND_SLOT_RETRY';
     context: CampaignEnrollmentContext;
     stepHistory: CampaignEnrollmentStepHistoryEntry[];
   }): Promise<void> {
@@ -975,8 +988,8 @@ export class CampaignSequenceExecutionService {
       payload: {
         campaignId,
         stepId,
-        // Without a reservation the wake-up must go back through the pacer.
-        ...(isSlotReserved ? { purpose: 'SEND_SLOT' } : {}),
+        // Without a reservation the wake-up goes back through the pacer.
+        ...(isDefined(wakeUpPurpose) ? { purpose: wakeUpPurpose } : {}),
       },
     });
   }

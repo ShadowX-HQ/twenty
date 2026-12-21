@@ -21,8 +21,7 @@ import { EmailingDomainEntity } from 'src/engine/core-modules/emailing-domain/em
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { ConnectedAccountEntity } from 'src/engine/metadata-modules/connected-account/entities/connected-account.entity';
 
-const HOSTNAME_PATTERN =
-  /^(?=.{1,253}$)(?!-)[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
+const HOSTNAME_PATTERN = /^(?=.{1,253}$)(?!-)[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
 
 const normalizeHost = (value: string): string =>
   value.trim().toLowerCase().replace(/\.+$/, '');

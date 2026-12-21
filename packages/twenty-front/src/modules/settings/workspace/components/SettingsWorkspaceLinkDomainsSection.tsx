@@ -1,6 +1,7 @@
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { useState } from 'react';
+import { doNotTranslate } from 'twenty-shared/i18n';
 import { isDefined } from 'twenty-shared/utils';
 import { useToast } from 'twenty-ui/components/feedback';
 import { Section } from 'twenty-ui/components/layout';
@@ -249,7 +250,7 @@ export const SettingsWorkspaceLinkDomainsSection = () => {
               label={t`Link hostname`}
               value={hostnameDraft}
               onChange={setHostnameDraft}
-              placeholder={`links.${selectedDomain.domain}`}
+              placeholder={doNotTranslate(`links.${selectedDomain.domain}`)}
               fullWidth
             />
             {isDefined(selectedDomain.dnsTargetHost) && (

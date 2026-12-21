@@ -85,8 +85,7 @@ export class ApplicationJobEnqueueThrottlerService {
       });
 
       const now = Date.now();
-      const lastLoggedAt =
-        this.lastThrottleLogAtByKey.get(applicationId) ?? 0;
+      const lastLoggedAt = this.lastThrottleLogAtByKey.get(applicationId) ?? 0;
 
       if (now - lastLoggedAt >= 60_000) {
         this.lastThrottleLogAtByKey.set(applicationId, now);

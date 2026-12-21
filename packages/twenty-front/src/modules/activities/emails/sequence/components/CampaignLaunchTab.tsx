@@ -52,11 +52,6 @@ const StyledActions = styled.div`
   display: flex;
 `;
 
-const StyledHelperText = styled.span`
-  color: ${themeCssVariables.font.color.tertiary};
-  font-size: ${themeCssVariables.font.size.sm};
-`;
-
 const StyledValue = styled.span`
   color: ${themeCssVariables.font.color.tertiary};
   font-weight: ${themeCssVariables.font.weight.regular};
@@ -217,9 +212,6 @@ export const CampaignLaunchTab = ({
             />
           ))}
         </Card.Root>
-        <StyledHelperText>
-          {t`Exit contact on stops the sequence for that contact only; the campaign keeps running.`}
-        </StyledHelperText>
       </Section.Root>
 
       {(isDraft || isScheduled || isRunning) && (

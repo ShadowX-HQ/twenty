@@ -11,6 +11,7 @@ export const PDL_APPLICATION_VARIABLE_UNIVERSAL_IDENTIFIERS = {
   companyMinLikelihood: '8301c260-5028-42f5-8f10-8b74d5d4d134',
   personWeakIdentifierMinLikelihood: '4160c7ad-fc3f-405d-87ed-7950292fbe22',
   companyWeakIdentifierMinLikelihood: '1f608910-8ab1-4546-b27f-44507eb3d6f8',
+  batchesPerMinute: '914bc6ee-47b7-47ba-9334-b7aa783d9cc9',
   apiKeyOrder: 'afa4eb63-1bbd-47bb-9828-c0929698fd18',
   apiKeySlots: [
     '00e6c096-b8bf-4350-85c1-b4105d04a474',

@@ -26,10 +26,8 @@ import {
   useCommunicationRotationGroup,
   useCommunicationRotationGroupStats,
   useCommunicationRotationGroupUsages,
-  useSimulateCommunicationRotationGroup,
 } from '@/settings/workspace/rotation-groups/hooks/useCommunicationRotationGroups';
 import { type CommunicationRotationGroup } from '@/settings/workspace/rotation-groups/types/CommunicationRotationGroup';
-import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
 import { ConfirmationDialog } from '@/ui/layout/dialog/components/ConfirmationDialog';
 import { useDialog } from '@/ui/layout/dialog/hooks/useDialog';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
@@ -66,13 +64,6 @@ const StyledRow = styled.div`
 const StyledMetricsGrid = styled.div`
   display: flex;
   gap: ${themeCssVariables.spacing[4]};
-`;
-
-const StyledSimControls = styled.div`
-  align-items: flex-end;
-  display: flex;
-  gap: ${themeCssVariables.spacing[2]};
-  margin-bottom: ${themeCssVariables.spacing[2]};
 `;
 
 const StyledEmptyBox = styled.div`
@@ -113,11 +104,6 @@ export const SettingsWorkspaceRotationGroupDetail = () => {
   const { stats } = useCommunicationRotationGroupStats(rotationGroupId, 30);
   const { usages } = useCommunicationRotationGroupUsages(rotationGroupId);
   const {
-    simulate,
-    simulation,
-    loading: simulating,
-  } = useSimulateCommunicationRotationGroup();
-  const {
     updateRotationGroup,
     deleteRotationGroup,
     clearMemberQuarantine,
@@ -131,7 +117,6 @@ export const SettingsWorkspaceRotationGroupDetail = () => {
     null,
   );
   const [loadedGroupId, setLoadedGroupId] = useState<string | null>(null);
-  const [simRecipientEmail, setSimRecipientEmail] = useState('');
 
   useEffect(() => {
     if (isDefined(rotationGroup) && loadedGroupId !== rotationGroup.id) {
@@ -291,6 +276,13 @@ export const SettingsWorkspaceRotationGroupDetail = () => {
       ]}
       actionButton={
         <StyledHeaderActions>
+          {usages.length > 0 && (
+            <Status color="gray">
+              {usages.length === 1
+                ? t`Used in 1 flow`
+                : t`Used in ${usages.length} flows`}
+            </Status>
+          )}
           <Status color={rotationGroup.isActive ? 'green' : 'gray'}>
             {rotationGroup.isActive ? t`Active` : t`Paused`}
           </Status>
@@ -321,7 +313,6 @@ export const SettingsWorkspaceRotationGroupDetail = () => {
       <SettingsPageContainer>
         <SettingsCommunicationRotationGroupForm
           channelKind={rotationGroup.channelKind}
-          currentGroupId={rotationGroup.id}
           value={effectiveFormState}
           onChange={setFormState}
           existingMembersByChannelId={existingMembersByChannelId}
@@ -388,113 +379,6 @@ export const SettingsWorkspaceRotationGroupDetail = () => {
                       </>
                     )}
                   </StyledMetricsGrid>
-                </StyledRow>
-              ))
-            )}
-          </Card.Root>
-        </Section.Root>
-
-        <Section.Root>
-          <Section.Header
-            title={t`Simulate next picks`}
-            description={t`Preview the next 5 senders without sending anything`}
-          />
-          <StyledSimControls>
-            {isEmail && (
-              <SettingsTextInput
-                instanceId="rotation-sim-recipient-email"
-                label={t`Test recipient email (optional)`}
-                placeholder={t`prospect@gmail.com`}
-                value={simRecipientEmail}
-                onChange={setSimRecipientEmail}
-                fullWidth
-              />
-            )}
-            <Button
-              startIcon={<IconPlayerPlay />}
-              variant="outline"
-              size="sm"
-              loading={simulating}
-              onClick={() =>
-                simulate({
-                  id: rotationGroup.id,
-                  count: 5,
-                  recipientEmail: simRecipientEmail.trim() || undefined,
-                })
-              }
-            >
-              {t`Simulate`}
-            </Button>
-          </StyledSimControls>
-          {isDefined(simulation) && (
-            <Card.Root>
-              {isDefined(simulation.matchedEspProvider) && (
-                <StyledRow>
-                  <Text size="sm" color="secondary">
-                    {t`Detected recipient ESP: ${simulation.matchedEspProvider}`}
-                  </Text>
-                </StyledRow>
-              )}
-              {simulation.nextPicks.length === 0 ? (
-                <StyledEmptyBox>
-                  <Text color="secondary">
-                    {t`No accounts are currently eligible to send.`}
-                  </Text>
-                </StyledEmptyBox>
-              ) : (
-                simulation.nextPicks.map((pick) => (
-                  <StyledRow key={pick.pickNumber}>
-                    <Text weight="medium">
-                      {`#${pick.pickNumber} · ${pick.displayName ? `${pick.displayName} (${pick.handle})` : pick.handle}`}
-                    </Text>
-                    <Text size="sm" color="tertiary">
-                      {isDefined(pick.effectiveDailyCap)
-                        ? t`${pick.sentToday}/${pick.effectiveDailyCap} today`
-                        : t`${pick.sentToday} today`}
-                    </Text>
-                  </StyledRow>
-                ))
-              )}
-              {simulation.skippedMembers.map((skipped) => (
-                <StyledRow key={`skip-${skipped.messageChannelId}`}>
-                  <Text color="tertiary">{skipped.handle}</Text>
-                  <Status color="orange">{t`Skipped: ${skipped.reason}`}</Status>
-                </StyledRow>
-              ))}
-            </Card.Root>
-          )}
-        </Section.Root>
-
-        <Section.Root>
-          <Section.Header
-            title={t`Where used`}
-            description={t`Sequences and workflows that send from this group`}
-          />
-          <Card.Root>
-            {usages.length === 0 ? (
-              <StyledEmptyBox>
-                <Text color="secondary">
-                  {t`Not currently referenced by any campaign sequence or workflow.`}
-                </Text>
-              </StyledEmptyBox>
-            ) : (
-              usages.map((usage) => (
-                <StyledRow key={`${usage.kind}-${usage.id}`}>
-                  <Text weight="medium">
-                    {usage.name} ({usage.stepCount}{' '}
-                    {usage.stepCount === 1 ? t`step` : t`steps`})
-                  </Text>
-                  <Status
-                    color={
-                      usage.status === 'ACTIVE' || usage.status === 'SENDING'
-                        ? 'green'
-                        : 'gray'
-                    }
-                  >
-                    {usage.kind === 'CAMPAIGN_SEQUENCE'
-                      ? t`Sequence · ${usage.status}`
-                      : t`Workflow · ${usage.status}`}
-                  </Status>
                 </StyledRow>
               ))
             )}

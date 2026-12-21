@@ -6,7 +6,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@yarnpkg/types": "^4.0.0",
-    "concurrently": "^8.2.2",
+    "concurrently": "^9.2.5",
     "eslint-plugin-lingui": "^0.16.0",
     "http-server": "^14.1.1",
     "knip": "^6.54.0",
@@ -50,7 +50,7 @@
     "docs:prune-orphans": "tsx packages/twenty-docs/scripts/prune-orphan-translations.ts",
     "docs:fix-links": "tsx packages/twenty-docs/scripts/fix-translated-links.ts",
     "docs:restore-attributes": "tsx packages/twenty-docs/scripts/restore-translated-attributes.ts",
-    "start": "npx concurrently --kill-others \"npx nx run-many -t start -p twenty-server twenty-front\" \"npx wait-on tcp:3000 && npx nx run twenty-server:worker --excludeTaskDependencies\""
+    "start": "node scripts/start-dev.mjs"
   },
   "workspaces": {
     "packages": [

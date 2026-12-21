@@ -1,5 +1,8 @@
 import { CAMPAIGN_PROVIDER_OUTCOME } from 'src/engine/core-modules/emailing-domain/constants/campaign-provider-outcome.constant';
-import { resolveDeliveryStatusReportOutcome } from 'src/engine/core-modules/emailing-domain/utils/resolve-delivery-status-report-outcome.util';
+import {
+  formatDeliveryStatusReportReason,
+  resolveDeliveryStatusReportOutcome,
+} from 'src/engine/core-modules/emailing-domain/utils/resolve-delivery-status-report-outcome.util';
 
 describe('resolveDeliveryStatusReportOutcome', () => {
   it('counts a confirmed delivery', () => {
@@ -64,5 +67,43 @@ describe('resolveDeliveryStatusReportOutcome', () => {
     expect(
       resolveDeliveryStatusReportOutcome({ action: 'opened', status: '2.0.0' }),
     ).toBeNull();
+  });
+});
+
+describe('formatDeliveryStatusReportReason', () => {
+  it('uses the diagnostic text when it already includes the status code', () => {
+    expect(
+      formatDeliveryStatusReportReason({
+        status: '5.7.1',
+        diagnosticCode: '550 5.7.1  blocked using\nSpamhaus',
+      }),
+    ).toBe('550 5.7.1 blocked using Spamhaus');
+  });
+
+  it('prepends the status code when diagnostic text omits it', () => {
+    expect(
+      formatDeliveryStatusReportReason({
+        status: '5.5.0',
+        diagnosticCode: 'Mailbox unavailable',
+      }),
+    ).toBe('5.5.0 Mailbox unavailable');
+  });
+
+  it('falls back to the SMTP status code when no diagnostic text is present', () => {
+    expect(
+      formatDeliveryStatusReportReason({
+        status: '5.5.0',
+        diagnosticCode: null,
+      }),
+    ).toBe('SMTP 5.5.0');
+  });
+
+  it('caps long diagnostic text at 500 characters', () => {
+    expect(
+      formatDeliveryStatusReportReason({
+        status: '5.0.0',
+        diagnosticCode: 'x'.repeat(600),
+      }),
+    ).toHaveLength(500);
   });
 });

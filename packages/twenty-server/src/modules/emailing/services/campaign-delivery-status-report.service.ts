@@ -5,9 +5,13 @@ import { isDefined, isValidUuid } from 'twenty-shared/utils';
 import { In } from 'typeorm';
 
 import { CAMPAIGN_DELIVERY_STATE } from 'src/engine/core-modules/emailing-domain/constants/campaign-delivery-state.constant';
+import { CAMPAIGN_PROVIDER_OUTCOME } from 'src/engine/core-modules/emailing-domain/constants/campaign-provider-outcome.constant';
 import { MessageSuppressionReason } from 'src/engine/core-modules/emailing-domain/types/message-suppression-reason.type';
 import { MessageSuppressionSource } from 'src/engine/core-modules/emailing-domain/types/message-suppression-source.type';
-import { resolveDeliveryStatusReportOutcome } from 'src/engine/core-modules/emailing-domain/utils/resolve-delivery-status-report-outcome.util';
+import {
+  formatDeliveryStatusReportReason,
+  resolveDeliveryStatusReportOutcome,
+} from 'src/engine/core-modules/emailing-domain/utils/resolve-delivery-status-report-outcome.util';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import { MessageCampaignDeliveryFeedbackService } from 'src/modules/emailing/services/message-campaign-delivery-feedback.service';
@@ -88,6 +92,11 @@ export class CampaignDeliveryStatusReportService {
       return;
     }
 
+    const outcomeReason =
+      resolved.outcome === CAMPAIGN_PROVIDER_OUTCOME.BOUNCED
+        ? formatDeliveryStatusReportReason(reportedRecipient)
+        : null;
+
     const isRecorded =
       await this.messageCampaignDeliveryFeedbackService.recordProviderOutcome({
         workspaceId,
@@ -96,6 +105,7 @@ export class CampaignDeliveryStatusReportService {
         occurredAt: isNonEmptyString(report.reportedAt)
           ? new Date(report.reportedAt)
           : new Date(),
+        ...(isNonEmptyString(outcomeReason) ? { outcomeReason } : {}),
       });
 
     // A previous attempt may have persisted the bounce before suppression failed.
@@ -109,8 +119,12 @@ export class CampaignDeliveryStatusReportService {
     }
 
     if (isRecorded) {
+      const reasonSuffix = isNonEmptyString(outcomeReason)
+        ? `: ${outcomeReason}`
+        : '';
+
       this.logger.log(
-        `Recorded ${resolved.outcome} (${reportedRecipient.action} ${reportedRecipient.status}) for campaign delivery ${delivery.id} in workspace ${workspaceId}`,
+        `Recorded ${resolved.outcome} (${reportedRecipient.action} ${reportedRecipient.status}${reasonSuffix}) for campaign delivery ${delivery.id} in workspace ${workspaceId}`,
       );
     }
   }

@@ -20,11 +20,13 @@ import { FrontComponentThemeProvider } from 'src/front-components/components/fro
 import { SettingsOptionCardContent } from 'src/front-components/components/settings-option-card-content';
 import { SettingsNumberField } from 'src/front-components/components/settings-number-field';
 import { SettingsOptionCardContentSwitch } from 'src/front-components/components/settings-option-card-content-switch';
+import { SettingsPacingField } from 'src/front-components/components/settings-pacing-field';
 import { StyledSettingsSectionStack } from 'src/front-components/components/styled-settings-section-stack';
 import { executeLighthouseAction } from 'src/front-components/utils/execute-lighthouse-action.util';
 import { saveApplicationVariables } from 'src/front-components/utils/save-application-variables.util';
 import {
   DEFAULT_LIGHTHOUSE_CONFIG,
+  LIGHTHOUSE_PACING_PRESETS,
   PAGESPEED_API_URL,
 } from 'src/utils/lighthouse-config';
 
@@ -318,32 +320,13 @@ export const LighthouseSettings = () => {
               onSave={save}
             />
 
-            <SettingsNumberField
-              label="Re-audits per day"
-              description="Most companies the daily refresh queues for a new audit, oldest first."
-              variableName={LIGHTHOUSE_VARIABLE_NAMES.refreshesPerDay}
-              fallback={DEFAULT_LIGHTHOUSE_CONFIG.refreshesPerDay}
-              min={1}
-              disabled={isSaving}
-              onSave={save}
-            />
-
-            <SettingsNumberField
-              label="Audits per minute"
-              description="Spaces out queued audits so the runner or API key keeps up. A self-hosted runner audits one page at a time. 0 turns pacing off."
+            <SettingsPacingField
+              label="Pacing"
+              description="Spaces out queued audits so the runner or API key keeps up."
+              unitLabel="audits per minute"
               variableName={LIGHTHOUSE_VARIABLE_NAMES.auditsPerMinute}
-              fallback={DEFAULT_LIGHTHOUSE_CONFIG.auditsPerMinute}
-              min={0}
-              disabled={isSaving}
-              onSave={save}
-            />
-
-            <SettingsNumberField
-              label="Audit attempts"
-              description="How many times an audit is tried before the company is marked failed. Retries wait 5 minutes longer each time."
-              variableName={LIGHTHOUSE_VARIABLE_NAMES.auditAttempts}
-              fallback={DEFAULT_LIGHTHOUSE_CONFIG.auditAttempts}
-              min={1}
+              defaultRate={DEFAULT_LIGHTHOUSE_CONFIG.auditsPerMinute}
+              presets={LIGHTHOUSE_PACING_PRESETS}
               disabled={isSaving}
               onSave={save}
             />

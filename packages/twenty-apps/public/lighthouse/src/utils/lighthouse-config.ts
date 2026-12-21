@@ -16,6 +16,27 @@ export const DEFAULT_LIGHTHOUSE_CONFIG: LighthouseConfig = {
   auditAttempts: 4,
 };
 
+export const LIGHTHOUSE_PACING_PRESETS = [
+  {
+    value: 'slow',
+    label: 'Slow (2/min)',
+    rate: 2,
+    description: 'Safe for a single self-hosted Lighthouse runner.',
+  },
+  {
+    value: 'balanced',
+    label: 'Balanced (6/min)',
+    rate: 6,
+    description: 'Recommended default for steady background audits.',
+  },
+  {
+    value: 'fast',
+    label: 'Fast (15/min)',
+    rate: 15,
+    description: 'Higher throughput for Google PageSpeed Insights with a key.',
+  },
+] as const;
+
 type Environment = Record<string, string | undefined>;
 
 const readInteger = (

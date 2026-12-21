@@ -44,12 +44,12 @@
       "cache": true,
       "options": {
         "cwd": "{projectRoot}",
-        "command": "npx oxlint -c .oxlintrc.json . && (npx oxfmt --check . || (echo 'ERROR: oxfmt formatting check failed! Fix with: npx nx lint --configuration=fix' && false))"
+        "command": "node ../../scripts/nx-lint.mjs --config .oxlintrc.json --fix-hint \"npx nx lint --configuration=fix\" -- ."
       },
       "configurations": {
         "ci": {},
         "fix": {
-          "command": "npx oxlint --fix -c .oxlintrc.json . && npx oxfmt ."
+          "command": "node ../../scripts/nx-lint.mjs --fix --config .oxlintrc.json -- ."
         }
       },
       "dependsOn": ["^build", "twenty-oxlint-rules:build"]
@@ -59,12 +59,12 @@
       "cache": false,
       "dependsOn": ["twenty-oxlint-rules:build"],
       "options": {
-        "command": "FILES=$(git diff --name-only --diff-filter=d main -- {projectRoot}/ | grep -E '{args.pattern}'); [ -z \"$FILES\" ] && echo 'No changed files.' || (npx oxlint -c {projectRoot}/.oxlintrc.json $FILES && (npx oxfmt --check $FILES || (echo 'ERROR: oxfmt formatting check failed! Fix with: npx nx lint:diff-with-main --configuration=fix' && false)))",
+        "command": "node scripts/nx-lint.mjs --diff --base main --config {projectRoot}/.oxlintrc.json --pattern \"{args.pattern}\" --fix-hint \"npx nx lint:diff-with-main --configuration=fix\" -- {projectRoot}",
         "pattern": "\\.(ts|tsx|js|jsx)$"
       },
       "configurations": {
         "fix": {
-          "command": "FILES=$(git diff --name-only --diff-filter=d main -- {projectRoot}/ | grep -E '{args.pattern}'); [ -z \"$FILES\" ] && echo 'No changed files.' || (npx oxlint --fix -c {projectRoot}/.oxlintrc.json $FILES && npx oxfmt $FILES)"
+          "command": "node scripts/nx-lint.mjs --diff --fix --base main --config {projectRoot}/.oxlintrc.json --pattern \"{args.pattern}\" -- {projectRoot}"
         }
       }
     },
@@ -153,7 +153,7 @@
       "outputs": ["{projectRoot}/{options.output-dir}"],
       "options": {
         "cwd": "{projectRoot}",
-        "command": "NODE_OPTIONS='--max-old-space-size=10240' storybook build --test",
+        "command": "node ../../scripts/run-with-env.mjs NODE_OPTIONS=--max-old-space-size=10240 -- storybook build --test",
         "output-dir": "storybook-static",
         "config-dir": ".storybook"
       },
@@ -188,7 +188,7 @@
       "outputs": ["{projectRoot}/coverage/storybook"],
       "options": {
         "cwd": "{projectRoot}",
-        "command": "STORYBOOK_COVERAGE=true vitest run --coverage --shard={args.shard}",
+        "command": "node ../../scripts/run-with-env.mjs STORYBOOK_COVERAGE=true -- vitest run --coverage --shard={args.shard}",
         "shard": "1/1"
       }
     },

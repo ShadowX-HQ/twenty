@@ -1,6 +1,6 @@
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   CommunicationChannelKind,
   CommunicationRotationStickyScope,
@@ -24,7 +24,6 @@ import { themeCssVariables } from 'twenty-ui/theme';
 
 import { type MessageChannel } from '@/accounts/types/MessageChannel';
 import { useMyMessageChannels } from '@/settings/accounts/hooks/useMyMessageChannels';
-import { useCommunicationRotationGroups } from '@/settings/workspace/rotation-groups/hooks/useCommunicationRotationGroups';
 import { type CommunicationRotationGroupMember } from '@/settings/workspace/rotation-groups/types/CommunicationRotationGroup';
 import { Select } from '@/ui/input/components/Select';
 import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
@@ -58,11 +57,6 @@ export type RotationGroupFormState = {
 const StyledFieldGroup = styled.div`
   display: flex;
   flex-direction: column;
-  gap: ${themeCssVariables.spacing[3]};
-`;
-
-const StyledInlineRow = styled.div`
-  display: flex;
   gap: ${themeCssVariables.spacing[3]};
 `;
 
@@ -180,9 +174,14 @@ const parsePositiveIntOrNull = (raw: string): number | null => {
     : null;
 };
 
+const DEFAULT_WARMUP_START_CAP = 10;
+const DEFAULT_WARMUP_INCREMENT = 5;
+const DEFAULT_WARMUP_INTERVAL_DAYS = 2;
+const DEFAULT_BOUNCE_THRESHOLD = 5;
+const DEFAULT_QUARANTINE_MIN_SAMPLE_SIZE = 20;
+
 type SettingsCommunicationRotationGroupFormProps = {
   channelKind: CommunicationChannelKind;
-  currentGroupId?: string;
   value: RotationGroupFormState;
   onChange: (next: RotationGroupFormState) => void;
   existingMembersByChannelId?: Record<string, CommunicationRotationGroupMember>;
@@ -192,7 +191,6 @@ type SettingsCommunicationRotationGroupFormProps = {
 
 export const SettingsCommunicationRotationGroupForm = ({
   channelKind,
-  currentGroupId,
   value,
   onChange,
   existingMembersByChannelId,
@@ -201,27 +199,10 @@ export const SettingsCommunicationRotationGroupForm = ({
 }: SettingsCommunicationRotationGroupFormProps) => {
   const { t } = useLingui();
   const { channels } = useMyMessageChannels();
-  const { rotationGroups } = useCommunicationRotationGroups(channelKind);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const isEmail = channelKind === CommunicationChannelKind.EMAIL;
-
-  const otherMembershipByChannelId = useMemo(() => {
-    const map = new Map<
-      string,
-      { groupName: string; member: CommunicationRotationGroupMember }
-    >();
-
-    for (const group of rotationGroups) {
-      if (group.id === currentGroupId) {
-        continue;
-      }
-
-      for (const member of group.members) {
-        map.set(member.messageChannelId, { groupName: group.name, member });
-      }
-    }
-
-    return map;
-  }, [rotationGroups, currentGroupId]);
+  const isRoundRobin =
+    value.strategy === CommunicationRotationStrategy.ROUND_ROBIN;
 
   const compatibleChannels = useMemo(
     () =>
@@ -252,15 +233,10 @@ export const SettingsCommunicationRotationGroupForm = ({
           ? t`Shared SMTP`
           : t`Personal`
         : t`LinkedIn`;
-      const otherGroupName = otherMembershipByChannelId.get(
-        channel.id,
-      )?.groupName;
-      const baseLabel = `${channel.displayName ? `${channel.displayName} (${handle})` : handle} · ${typeSuffix}`;
+      const label = `${channel.displayName ? `${channel.displayName} (${handle})` : handle} · ${typeSuffix}`;
 
       return {
-        label: otherGroupName
-          ? `${baseLabel} · ${t`In "${otherGroupName}" (will move)`}`
-          : baseLabel,
+        label,
         value: channel.id,
       };
     });
@@ -275,7 +251,7 @@ export const SettingsCommunicationRotationGroupForm = ({
       },
       ...remaining,
     ];
-  }, [remainingChannels, isEmail, otherMembershipByChannelId, t]);
+  }, [remainingChannels, isEmail, t]);
 
   const strategyOptions: SelectOption<CommunicationRotationStrategy>[] = [
     {
@@ -283,7 +259,7 @@ export const SettingsCommunicationRotationGroupForm = ({
       value: CommunicationRotationStrategy.ROUND_ROBIN,
     },
     {
-      label: t`Least used today (capacity-aware)`,
+      label: t`Least used today`,
       value: CommunicationRotationStrategy.LEAST_USED_TODAY,
     },
   ];
@@ -301,19 +277,15 @@ export const SettingsCommunicationRotationGroupForm = ({
 
   const buildMemberDraft = (
     messageChannelId: string,
-  ): RotationGroupMemberDraft => {
-    const existing = otherMembershipByChannelId.get(messageChannelId)?.member;
-
-    return {
-      messageChannelId,
-      dailySendCapOverride: existing?.dailySendCapOverride ?? null,
-      warmupEnabled: existing?.warmupEnabled ?? false,
-      warmupStartCap: existing?.warmupStartCap ?? 10,
-      warmupIncrement: existing?.warmupIncrement ?? 5,
-      warmupIntervalDays: existing?.warmupIntervalDays ?? 2,
-      isEnabled: existing?.isEnabled ?? true,
-    };
-  };
+  ): RotationGroupMemberDraft => ({
+    messageChannelId,
+    dailySendCapOverride: null,
+    warmupEnabled: false,
+    warmupStartCap: DEFAULT_WARMUP_START_CAP,
+    warmupIncrement: DEFAULT_WARMUP_INCREMENT,
+    warmupIntervalDays: DEFAULT_WARMUP_INTERVAL_DAYS,
+    isEnabled: true,
+  });
 
   const handleAddMember = (messageChannelId: string) => {
     if (!messageChannelId || selectedIds.has(messageChannelId)) {
@@ -398,15 +370,6 @@ export const SettingsCommunicationRotationGroupForm = ({
             disabled={disabled}
             fullWidth
           />
-          <SettingsTextInput
-            instanceId="rotation-group-description"
-            label={t`Description (optional)`}
-            placeholder={t`Internal notes about when to use this rotation group`}
-            value={value.description}
-            onChange={(description) => onChange({ ...value, description })}
-            disabled={disabled}
-            fullWidth
-          />
           <Select
             dropdownId="rotation-group-strategy"
             label={t`Rotation strategy`}
@@ -422,137 +385,12 @@ export const SettingsCommunicationRotationGroupForm = ({
 
       <Section.Root>
         <Section.Header
-          title={t`Behavior & Deliverability`}
-          description={t`How the group picks a sender and protects deliverability`}
-        />
-        <Card.Root>
-          <StyledSwitchRow>
-            <StyledSwitchText>
-              <Text weight="medium">{t`Sticky sender assignment`}</Text>
-              <Text size="sm" color="secondary">
-                {t`Send follow-ups from the same account`}
-              </Text>
-            </StyledSwitchText>
-            <Switch
-              checked={value.stickyPerRecipient}
-              onCheckedChange={(stickyPerRecipient) =>
-                onChange({ ...value, stickyPerRecipient })
-              }
-              disabled={disabled}
-            />
-          </StyledSwitchRow>
-          {value.stickyPerRecipient && isEmail && (
-            <StyledSwitchRow>
-              <StyledSwitchText>
-                <Text weight="medium">{t`Stickiness scope`}</Text>
-                <Text size="sm" color="secondary">
-                  {t`Pin a sender per person or per company domain`}
-                </Text>
-              </StyledSwitchText>
-              <Select
-                dropdownId="rotation-group-sticky-scope"
-                value={value.stickyScope}
-                options={stickyScopeOptions}
-                onChange={(stickyScope) => onChange({ ...value, stickyScope })}
-                disabled={disabled}
-                dropdownWidth={GenericDropdownContentWidth.Large}
-              />
-            </StyledSwitchRow>
-          )}
-          {isEmail && (
-            <StyledSwitchRow>
-              <StyledSwitchText>
-                <Text weight="medium">{t`ESP provider matching`}</Text>
-                <Text size="sm" color="secondary">
-                  {t`Send Google to Google and Microsoft to Microsoft`}
-                </Text>
-              </StyledSwitchText>
-              <Switch
-                checked={value.espMatchingEnabled}
-                onCheckedChange={(espMatchingEnabled) =>
-                  onChange({ ...value, espMatchingEnabled })
-                }
-                disabled={disabled}
-              />
-            </StyledSwitchRow>
-          )}
-          <StyledSwitchRow>
-            <StyledSwitchText>
-              <Text weight="medium">{t`Automatic failover`}</Text>
-              <Text size="sm" color="secondary">
-                {t`Skip accounts that are paused, unhealthy or at their limit`}
-              </Text>
-            </StyledSwitchText>
-            <Switch
-              checked={value.failoverEnabled}
-              onCheckedChange={(failoverEnabled) =>
-                onChange({ ...value, failoverEnabled })
-              }
-              disabled={disabled}
-            />
-          </StyledSwitchRow>
-          <StyledSwitchRow>
-            <StyledSwitchText>
-              <Text weight="medium">{t`Auto-add newly connected accounts`}</Text>
-              <Text size="sm" color="secondary">
-                {isEmail
-                  ? t`Add new workspace email channels to this group`
-                  : t`Add new LinkedIn accounts to this group`}
-              </Text>
-            </StyledSwitchText>
-            <Switch
-              checked={value.autoAddNewChannels}
-              onCheckedChange={(autoAddNewChannels) =>
-                onChange({ ...value, autoAddNewChannels })
-              }
-              disabled={disabled}
-            />
-          </StyledSwitchRow>
-        </Card.Root>
-        {isEmail && (
-          <StyledInlineRow style={{ marginTop: 12 }}>
-            <SettingsTextInput
-              instanceId="rotation-group-bounce-threshold"
-              label={t`Auto-quarantine bounce rate (%)`}
-              placeholder={t`e.g. 5 (blank = off)`}
-              value={
-                isDefined(value.bounceRateQuarantineThreshold)
-                  ? String(value.bounceRateQuarantineThreshold)
-                  : ''
-              }
-              onChange={(raw) =>
-                onChange({
-                  ...value,
-                  bounceRateQuarantineThreshold: parsePositiveIntOrNull(raw),
-                })
-              }
-              disabled={disabled}
-              fullWidth
-            />
-            <SettingsTextInput
-              instanceId="rotation-group-min-samples"
-              label={t`Min daily sends before quarantine`}
-              placeholder={t`20`}
-              value={String(value.quarantineMinSampleSize)}
-              onChange={(raw) =>
-                onChange({
-                  ...value,
-                  quarantineMinSampleSize: parsePositiveIntOrNull(raw) ?? 20,
-                })
-              }
-              disabled={disabled}
-              fullWidth
-            />
-          </StyledInlineRow>
-        )}
-      </Section.Root>
-
-      <Section.Root>
-        <Section.Header
           title={t`Accounts in rotation`}
           description={
             isEmail
-              ? t`Shared and personal accounts. Order sets the round-robin sequence.`
+              ? isRoundRobin
+                ? t`Shared and personal accounts. Order sets the round-robin sequence.`
+                : t`Shared and personal accounts picked by lowest usage today.`
               : t`Daily limits come from each account's own settings.`
           }
         />
@@ -680,24 +518,28 @@ export const SettingsCommunicationRotationGroupForm = ({
                         }
                         disabled={disabled}
                       />
-                      <Button
-                        startIcon={<IconChevronUp />}
-                        size="sm"
-                        variant="ghost"
-                        aria-label={t`Move up`}
-                        disabled={disabled || index === 0}
-                        onClick={() => handleMoveMember(index, -1)}
-                      />
-                      <Button
-                        startIcon={<IconChevronDown />}
-                        size="sm"
-                        variant="ghost"
-                        aria-label={t`Move down`}
-                        disabled={
-                          disabled || index === value.members.length - 1
-                        }
-                        onClick={() => handleMoveMember(index, 1)}
-                      />
+                      {isRoundRobin && (
+                        <>
+                          <Button
+                            startIcon={<IconChevronUp />}
+                            size="sm"
+                            variant="ghost"
+                            aria-label={t`Move up`}
+                            disabled={disabled || index === 0}
+                            onClick={() => handleMoveMember(index, -1)}
+                          />
+                          <Button
+                            startIcon={<IconChevronDown />}
+                            size="sm"
+                            variant="ghost"
+                            aria-label={t`Move down`}
+                            disabled={
+                              disabled || index === value.members.length - 1
+                            }
+                            onClick={() => handleMoveMember(index, 1)}
+                          />
+                        </>
+                      )}
                       <Button
                         startIcon={<IconTrash />}
                         size="sm"
@@ -717,17 +559,24 @@ export const SettingsCommunicationRotationGroupForm = ({
                         onCheckedChange={(warmupEnabled) =>
                           handleUpdateMember(member.messageChannelId, {
                             warmupEnabled,
-                            warmupStartCap: member.warmupStartCap ?? 10,
-                            warmupIncrement: member.warmupIncrement ?? 5,
-                            warmupIntervalDays: member.warmupIntervalDays ?? 2,
+                            warmupStartCap:
+                              member.warmupStartCap ?? DEFAULT_WARMUP_START_CAP,
+                            warmupIncrement:
+                              member.warmupIncrement ??
+                              DEFAULT_WARMUP_INCREMENT,
+                            warmupIntervalDays:
+                              member.warmupIntervalDays ??
+                              DEFAULT_WARMUP_INTERVAL_DAYS,
                           })
                         }
                         disabled={disabled}
                       />
                       <Text size="sm" color="secondary">
-                        {t`Warm-up ramp`}
+                        {member.warmupEnabled && !showAdvanced
+                          ? t`Warm-up (${member.warmupStartCap ?? DEFAULT_WARMUP_START_CAP} +${member.warmupIncrement ?? DEFAULT_WARMUP_INCREMENT} every ${member.warmupIntervalDays ?? DEFAULT_WARMUP_INTERVAL_DAYS}d)`
+                          : t`Warm-up ramp`}
                       </Text>
-                      {member.warmupEnabled && (
+                      {member.warmupEnabled && showAdvanced && (
                         <>
                           <StyledSmallInputWrapper>
                             <SettingsTextInput
@@ -823,6 +672,108 @@ export const SettingsCommunicationRotationGroupForm = ({
             {t`Add all (${remainingChannels.length})`}
           </Button>
         </StyledAddMemberRow>
+      </Section.Root>
+
+      <Section.Root>
+        <Button
+          size="sm"
+          variant="ghost"
+          startIcon={showAdvanced ? <IconChevronUp /> : <IconChevronDown />}
+          onClick={() => setShowAdvanced((previous) => !previous)}
+        >
+          {showAdvanced ? t`Hide advanced settings` : t`Advanced settings`}
+        </Button>
+        {showAdvanced && (
+          <StyledFieldGroup>
+            <SettingsTextInput
+              instanceId="rotation-group-description"
+              label={t`Description (optional)`}
+              placeholder={t`Internal notes about when to use this rotation group`}
+              value={value.description}
+              onChange={(description) => onChange({ ...value, description })}
+              disabled={disabled}
+              fullWidth
+            />
+            <Card.Root>
+              <StyledSwitchRow>
+                <StyledSwitchText>
+                  <Text weight="medium">{t`Sticky sender assignment`}</Text>
+                  <Text size="sm" color="secondary">
+                    {t`Send follow-ups from the same account`}
+                  </Text>
+                </StyledSwitchText>
+                <Switch
+                  checked={value.stickyPerRecipient}
+                  onCheckedChange={(stickyPerRecipient) =>
+                    onChange({ ...value, stickyPerRecipient })
+                  }
+                  disabled={disabled}
+                />
+              </StyledSwitchRow>
+              {value.stickyPerRecipient && isEmail && (
+                <StyledSwitchRow>
+                  <StyledSwitchText>
+                    <Text weight="medium">{t`Stickiness scope`}</Text>
+                    <Text size="sm" color="secondary">
+                      {t`Pin a sender per person or per company domain`}
+                    </Text>
+                  </StyledSwitchText>
+                  <Select
+                    dropdownId="rotation-group-sticky-scope"
+                    value={value.stickyScope}
+                    options={stickyScopeOptions}
+                    onChange={(stickyScope) =>
+                      onChange({ ...value, stickyScope })
+                    }
+                    disabled={disabled}
+                    dropdownWidth={GenericDropdownContentWidth.Large}
+                  />
+                </StyledSwitchRow>
+              )}
+              {isEmail && (
+                <StyledSwitchRow>
+                  <StyledSwitchText>
+                    <Text weight="medium">{t`Auto-pause on high bounces`}</Text>
+                    <Text size="sm" color="secondary">
+                      {t`Pause an inbox if bounces exceed 5% over 20+ daily sends`}
+                    </Text>
+                  </StyledSwitchText>
+                  <Switch
+                    checked={isDefined(value.bounceRateQuarantineThreshold)}
+                    onCheckedChange={(enabled) =>
+                      onChange({
+                        ...value,
+                        bounceRateQuarantineThreshold: enabled
+                          ? DEFAULT_BOUNCE_THRESHOLD
+                          : null,
+                        quarantineMinSampleSize:
+                          DEFAULT_QUARANTINE_MIN_SAMPLE_SIZE,
+                      })
+                    }
+                    disabled={disabled}
+                  />
+                </StyledSwitchRow>
+              )}
+              <StyledSwitchRow>
+                <StyledSwitchText>
+                  <Text weight="medium">{t`Auto-add newly connected accounts`}</Text>
+                  <Text size="sm" color="secondary">
+                    {isEmail
+                      ? t`Add new workspace email channels to this group`
+                      : t`Add new LinkedIn accounts to this group`}
+                  </Text>
+                </StyledSwitchText>
+                <Switch
+                  checked={value.autoAddNewChannels}
+                  onCheckedChange={(autoAddNewChannels) =>
+                    onChange({ ...value, autoAddNewChannels })
+                  }
+                  disabled={disabled}
+                />
+              </StyledSwitchRow>
+            </Card.Root>
+          </StyledFieldGroup>
+        )}
       </Section.Root>
     </>
   );

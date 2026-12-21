@@ -1,5 +1,6 @@
 import { enqueueJobs } from 'twenty-sdk/logic-function';
 
+import { getConfiguredBatchesPerMinute } from 'src/constants/pdl-batches-per-minute';
 import { PDL_LOGIC_FUNCTION_CONSTANTS } from 'src/constants/universal-identifiers';
 import { enrichCompaniesCore } from 'src/logic-functions/handlers/enrich-companies';
 import { enrichPeopleCore } from 'src/logic-functions/handlers/enrich-people';
@@ -30,13 +31,19 @@ const ENRICH_CORES: Record<
   company: enrichCompaniesCore,
 };
 
-const enqueueSelectionPage = (payload: EnrichSelectionPagePayload) =>
-  enqueueJobs({
+const enqueueSelectionPage = (payload: EnrichSelectionPagePayload) => {
+  const batchesPerMinute = getConfiguredBatchesPerMinute();
+
+  return enqueueJobs({
     logicFunctionUniversalIdentifier:
       PDL_LOGIC_FUNCTION_CONSTANTS.enrichSelectionPage.universalIdentifier,
-    payloads: [payload],
+    jobs: [{ payload }],
     retryLimit: 2,
+    ...(batchesPerMinute > 0
+      ? { limiter: { max: batchesPerMinute, durationMs: 60_000 } }
+      : {}),
   });
+};
 
 // Under Select all the front end sends the view's filter, which is resolved page by page in the background.
 export const startSelectionEnrichment = async ({

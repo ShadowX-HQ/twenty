@@ -33,6 +33,7 @@ type CampaignEnrollmentOutcome = {
   >;
   currentStepId: string | null;
   exitReason?: string;
+  completedAt?: Date;
   context: CampaignEnrollmentContext;
   stepHistory: CampaignEnrollmentStepHistoryEntry[];
 };
@@ -98,7 +99,7 @@ export class CampaignEnrollmentStateService {
         currentStepPhase: null,
         nextExecutionAt: null,
         pausedPriorStatus: null,
-        completedAt: new Date(),
+        completedAt: outcome.completedAt ?? new Date(),
       },
     );
 

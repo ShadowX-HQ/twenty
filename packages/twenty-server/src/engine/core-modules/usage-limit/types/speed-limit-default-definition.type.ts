@@ -19,4 +19,5 @@ export type SpeedLimitDefaultDefinition<
   limitValueConfigVariable: NumericConfigVariableKey;
   counterScope: CounterScope;
   isOverridable: boolean;
+  allowUnlimitedWhenNonPositive?: boolean;
 };

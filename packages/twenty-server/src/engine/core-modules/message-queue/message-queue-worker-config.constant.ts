@@ -24,6 +24,7 @@ export type MessageQueueWorkerConfig = {
   workerOptions: Required<
     Omit<
       MessageQueueWorkerOptions,
+      | 'concurrencyConfigVariable'
       | 'globalConcurrency'
       | 'globalLimiter'
       | 'groupLimiter'
@@ -32,6 +33,7 @@ export type MessageQueueWorkerConfig = {
   > &
     Pick<
       MessageQueueWorkerOptions,
+      | 'concurrencyConfigVariable'
       | 'globalConcurrency'
       | 'globalLimiter'
       | 'groupLimiter'
@@ -226,6 +228,7 @@ export const MESSAGE_QUEUE_WORKER_CONFIG: Record<
   [MessageQueue.logicFunctionQueue]: {
     workerOptions: {
       concurrency: 20,
+      concurrencyConfigVariable: 'LOGIC_FUNCTION_QUEUE_CONCURRENCY',
       groupConcurrencyConfigVariable:
         'LOGIC_FUNCTION_MAX_RUNNING_JOBS_PER_APPLICATION',
       lockDuration: 30_000,

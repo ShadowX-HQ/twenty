@@ -19,6 +19,7 @@ export class CampaignDeliveryWorkspaceEntity {
   state: CampaignDeliveryState;
   skipReason: CampaignSkipReason | null;
   failureReason: CampaignFailureReason | null;
+  outcomeReason: string | null;
   claimToken: string | null;
   claimExpiresAt: Date | null;
   providerMessageId: string | null;

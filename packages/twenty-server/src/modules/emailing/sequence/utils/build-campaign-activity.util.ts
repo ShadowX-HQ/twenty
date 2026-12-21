@@ -13,6 +13,10 @@ type CampaignActivity = Omit<CampaignActivityEvent, 'occurredAt'> & {
   occurredAt: Date;
 };
 
+type InternalCampaignActivity = CampaignActivity & {
+  stepId: string | null;
+};
+
 const DELIVERY_TIMESTAMP_ACTIVITY_TYPES = [
   ['sentAt', 'SENT'],
   ['openedAt', 'OPENED'],
@@ -26,24 +30,33 @@ export const buildCampaignActivity = ({
   sequence,
   enrollments,
   deliveries,
+  types,
+  stepId: stepIdFilter,
+  offset = 0,
   limit,
 }: {
   sequence: CampaignSequenceDefinition | null;
   enrollments: CampaignEnrollmentWorkspaceEntity[];
   deliveries: CampaignDeliveryWorkspaceEntity[];
+  types?: CampaignActivityType[];
+  stepId?: string;
+  offset?: number;
   limit: number;
 }): CampaignActivity[] => {
   const stepById = new Map(
     (sequence?.steps ?? []).map((step) => [step.id, step]),
   );
-  const activities: CampaignActivity[] = [];
+  const allowedTypes =
+    isDefined(types) && types.length > 0 ? new Set(types) : null;
+  const deliveryEventsByPerson = new Set<string>();
+  const activities: InternalCampaignActivity[] = [];
 
   const addActivity = ({
     id,
     personId,
     type,
     occurredAt,
-    stepId,
+    stepId = null,
     detail = null,
     workflowRunId = null,
   }: {
@@ -60,6 +73,7 @@ export const buildCampaignActivity = ({
       personId,
       type,
       occurredAt: new Date(occurredAt),
+      stepId: stepId ?? null,
       stepName: isDefined(stepId) ? (stepById.get(stepId)?.name ?? null) : null,
       detail,
       workflowRunId,
@@ -73,12 +87,17 @@ export const buildCampaignActivity = ({
       const occurredAt = delivery[timestampKey];
 
       if (isDefined(occurredAt)) {
+        if (type === 'REPLIED' || type === 'BOUNCED') {
+          deliveryEventsByPerson.add(`${personId}:${type}`);
+        }
+
         addActivity({
           id: `${delivery.id}:${type}`,
           personId,
           stepId,
           type,
           occurredAt,
+          detail: type === 'BOUNCED' ? (delivery.outcomeReason ?? null) : null,
         });
       }
     }
@@ -93,8 +112,28 @@ export const buildCampaignActivity = ({
         stepId,
         type: delivery.state,
         occurredAt: delivery.updatedAt,
-        detail: delivery.failureReason ?? delivery.skipReason,
+        detail:
+          delivery.outcomeReason ??
+          delivery.failureReason ??
+          delivery.skipReason ??
+          null,
       });
+    } else if (
+      isDefined(delivery.rejectedAt) ||
+      isDefined(delivery.renderingFailedAt)
+    ) {
+      const occurredAt = delivery.rejectedAt ?? delivery.renderingFailedAt;
+
+      if (isDefined(occurredAt)) {
+        addActivity({
+          id: `${delivery.id}:${CAMPAIGN_DELIVERY_STATE.FAILED}`,
+          personId,
+          stepId,
+          type: 'FAILED',
+          occurredAt,
+          detail: delivery.outcomeReason ?? delivery.failureReason ?? null,
+        });
+      }
     }
   }
 
@@ -150,22 +189,40 @@ export const buildCampaignActivity = ({
       });
     }
 
-    // A failed enrollment is already described by the step that failed.
-    if (isDefined(enrollment.completedAt) && status !== 'FAILED') {
+    const isDuplicatedByDelivery =
+      (status === 'EXITED_REPLIED' &&
+        deliveryEventsByPerson.has(`${personId}:REPLIED`)) ||
+      (status === 'EXITED_BOUNCED' &&
+        deliveryEventsByPerson.has(`${personId}:BOUNCED`));
+
+    // Failed enrollments are described by the step that failed; completed ones
+    // duplicate the final step and drown out actionable events.
+    if (
+      isDefined(enrollment.completedAt) &&
+      status !== 'FAILED' &&
+      status !== 'COMPLETED' &&
+      !isDuplicatedByDelivery
+    ) {
       addActivity({
         id: `${enrollment.id}:${status}`,
         personId,
-        type: status === 'COMPLETED' ? 'FINISHED' : 'EXITED',
+        type: 'EXITED',
         occurredAt: enrollment.completedAt,
-        detail: status === 'COMPLETED' ? null : status,
+        detail: status,
       });
     }
   }
 
   return activities
+    .filter(
+      (event) =>
+        (!isDefined(allowedTypes) || allowedTypes.has(event.type)) &&
+        (!isDefined(stepIdFilter) || event.stepId === stepIdFilter),
+    )
     .sort(
       (first, second) =>
         second.occurredAt.getTime() - first.occurredAt.getTime(),
     )
-    .slice(0, limit);
+    .slice(offset, offset + limit)
+    .map(({ stepId: _stepId, ...event }) => event);
 };

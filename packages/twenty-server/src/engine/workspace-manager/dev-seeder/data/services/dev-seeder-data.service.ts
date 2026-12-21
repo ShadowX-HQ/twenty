@@ -62,6 +62,12 @@ import {
   MESSAGE_CHANNEL_MESSAGE_ASSOCIATION_DATA_SEEDS,
 } from 'src/engine/workspace-manager/dev-seeder/data/constants/message-channel-message-association-data-seeds.constant';
 import {
+  CAMPAIGN_DELIVERY_DATA_SEED_COLUMNS,
+  CAMPAIGN_DELIVERY_DATA_SEEDS,
+  CAMPAIGN_ENROLLMENT_DATA_SEED_COLUMNS,
+  CAMPAIGN_ENROLLMENT_DATA_SEEDS,
+} from 'src/engine/workspace-manager/dev-seeder/data/constants/campaign-enrollment-and-delivery-data-seeds.constant';
+import {
   getMessageCampaignDataSeeds,
   MESSAGE_CAMPAIGN_DATA_SEED_COLUMNS,
 } from 'src/engine/workspace-manager/dev-seeder/data/constants/message-campaign-data-seeds.constant';
@@ -301,9 +307,19 @@ const getRecordSeedsBatches = ({
       pgColumns: MESSAGE_DATA_SEED_COLUMNS,
       recordSeeds: MESSAGE_DATA_SEEDS,
     },
+    {
+      tableName: 'campaignEnrollment',
+      pgColumns: CAMPAIGN_ENROLLMENT_DATA_SEED_COLUMNS,
+      recordSeeds: CAMPAIGN_ENROLLMENT_DATA_SEEDS,
+    },
   ];
 
   const batch6: RecordSeedConfig[] = [
+    {
+      tableName: 'campaignDelivery',
+      pgColumns: CAMPAIGN_DELIVERY_DATA_SEED_COLUMNS,
+      recordSeeds: CAMPAIGN_DELIVERY_DATA_SEEDS,
+    },
     {
       tableName: 'messageChannelMessageAssociation',
       pgColumns: MESSAGE_CHANNEL_MESSAGE_ASSOCIATION_DATA_SEED_COLUMNS,

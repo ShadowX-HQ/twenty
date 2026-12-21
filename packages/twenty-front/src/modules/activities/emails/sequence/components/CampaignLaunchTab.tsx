@@ -2,7 +2,6 @@ import { useQuery } from '@apollo/client/react';
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { doNotTranslate } from 'twenty-shared/i18n';
-import { useState } from 'react';
 import {
   type CampaignLaunchCheck,
   MessageCampaignStatus,
@@ -10,7 +9,6 @@ import {
 } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { Callout } from 'twenty-ui/components/feedback';
-import { SegmentedControl } from 'twenty-ui/components/input';
 import { Section } from 'twenty-ui/components/layout';
 import {
   IconClock,
@@ -33,7 +31,6 @@ import { resolveCampaignSchedule } from '@/activities/emails/sequence/utils/reso
 import { type MessageCampaign } from '@/activities/emails/types/MessageCampaign';
 import { useNumberFormat } from '@/localization/hooks/useNumberFormat';
 import { useFindOneRecord } from '@/object-record/hooks/useFindOneRecord';
-import { FormDateTimeFieldInput } from '@/object-record/record-field/ui/form-types/components/FormDateTimeFieldInput';
 import { FieldDateDisplayFormat } from '@/object-record/record-field/ui/types/FieldMetadata';
 import { SettingsListItemCardContent } from '@/settings/components/SettingsListItemCardContent';
 import { SettingsOptionCardContentSwitch } from '@/settings/components/SettingsOptions/SettingsOptionCardContentSwitch';
@@ -50,15 +47,9 @@ const StyledContainer = styled.div`
   width: 100%;
 `;
 
-const StyledWhen = styled.div`
+const StyledActions = styled.div`
   align-items: flex-start;
   display: flex;
-  flex-direction: column;
-  gap: ${themeCssVariables.spacing[4]};
-`;
-
-const StyledDateInput = styled.div`
-  width: 100%;
 `;
 
 const StyledValue = styled.span`
@@ -86,8 +77,6 @@ export const CampaignLaunchTab = ({
     setEnrollmentMode,
     isSettingEnrollmentMode,
   } = useCampaignSequenceActions();
-  const [launchTime, setLaunchTime] = useState<'now' | 'later'>('now');
-  const [scheduledAt, setScheduledAt] = useState<string | null>(null);
 
   const isDraft = campaign.status === MessageCampaignStatus.DRAFT;
   const isScheduled = campaign.status === MessageCampaignStatus.SCHEDULED;
@@ -185,18 +174,14 @@ export const CampaignLaunchTab = ({
     },
     {
       Icon: IconPlayerStop,
-      label: t`Stop on`,
+      label: t`Exit contact on`,
       value: stopRules,
       onClick: openSettings,
     },
   ];
 
-  const isLater = launchTime === 'later';
   const canLaunch =
-    isDefined(launchCheck) &&
-    issues.length === 0 &&
-    !isLaunching &&
-    (!isLater || isDefined(scheduledAt));
+    isDefined(launchCheck) && issues.length === 0 && !isLaunching;
 
   const timestamp = isScheduled ? campaign.scheduledAt : campaign.sentAt;
 
@@ -251,47 +236,23 @@ export const CampaignLaunchTab = ({
       )}
 
       {isDraft && (
-        <Section.Root>
-          <Section.Header title={t`When`} />
-          <StyledWhen>
-            <SegmentedControl
-              aria-label={t`When`}
-              value={launchTime}
-              onValueChange={(value: string) =>
-                setLaunchTime(value === 'later' ? 'later' : 'now')
-              }
-              options={[
-                { value: 'now', label: t`Now` },
-                { value: 'later', label: t`Later` },
-              ]}
-            />
-            {isLater && (
-              <StyledDateInput>
-                <FormDateTimeFieldInput
-                  label={t`Start date`}
-                  defaultValue={scheduledAt ?? undefined}
-                  onChange={setScheduledAt}
-                />
-              </StyledDateInput>
-            )}
-            <Button
-              size="sm"
-              variant="solid"
-              color="accent"
-              startIcon={<IconSend size={14} />}
-              loading={isLaunching}
-              disabled={!canLaunch}
-              onClick={() => {
-                void launchSequence({
-                  campaignId: campaign.id,
-                  scheduledAt: isLater ? (scheduledAt ?? undefined) : undefined,
-                });
-              }}
-            >
-              {isLater ? t`Schedule campaign` : t`Launch campaign`}
-            </Button>
-          </StyledWhen>
-        </Section.Root>
+        <StyledActions>
+          <Button
+            size="sm"
+            variant="solid"
+            color="accent"
+            startIcon={<IconSend size={14} />}
+            loading={isLaunching}
+            disabled={!canLaunch}
+            onClick={() => {
+              void launchSequence({
+                campaignId: campaign.id,
+              });
+            }}
+          >
+            {t`Launch campaign`}
+          </Button>
+        </StyledActions>
       )}
 
       {!isDraft && isDefined(timestamp) && (

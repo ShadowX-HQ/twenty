@@ -113,8 +113,13 @@ export const GET_MESSAGE_CAMPAIGN_OVERVIEW = gql`
       enrolledCount
       inProgressCount
       completedCount
+      deliveredCount
+      bouncedCount
+      failedCount
       repliedCount
       heldForCreditsCount
+      hasOpenTracking
+      hasClickTracking
       steps {
         stepId
         name
@@ -132,8 +137,22 @@ export const GET_MESSAGE_CAMPAIGN_OVERVIEW = gql`
 `;
 
 export const GET_MESSAGE_CAMPAIGN_ACTIVITY = gql`
-  query MessageCampaignActivity($campaignId: UUID!) {
-    messageCampaignActivity(campaignId: $campaignId) {
+  query MessageCampaignActivity(
+    $campaignId: UUID!
+    $types: [String!]
+    $stepId: String
+    $search: String
+    $limit: Int
+    $offset: Int
+  ) {
+    messageCampaignActivity(
+      campaignId: $campaignId
+      types: $types
+      stepId: $stepId
+      search: $search
+      limit: $limit
+      offset: $offset
+    ) {
       id
       personId
       type

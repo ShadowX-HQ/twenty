@@ -322,8 +322,13 @@ export type CampaignOverview = {
   enrolledCount: number;
   inProgressCount: number;
   completedCount: number;
+  deliveredCount: number;
+  bouncedCount: number;
+  failedCount: number;
   repliedCount: number;
   heldForCreditsCount: number;
+  hasOpenTracking: boolean;
+  hasClickTracking: boolean;
   steps: CampaignOverviewStep[];
 };
 

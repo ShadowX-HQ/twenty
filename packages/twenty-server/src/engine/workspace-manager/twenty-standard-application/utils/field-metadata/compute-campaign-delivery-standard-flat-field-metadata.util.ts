@@ -181,6 +181,31 @@ export const buildCampaignDeliveryStandardFlatFieldMetadatas = (
       PLATFORM_WRITTEN_DISABLED_FIELD_PERMISSION_ACTIONS,
     isAuditLogged: false,
   },
+  outcomeReason: {
+    ...createStandardFieldFlatMetadata({
+      ...args,
+      context: {
+        fieldName: 'outcomeReason',
+        type: FieldMetadataType.TEXT,
+        label: i18nLabel(
+          msg({ message: 'Outcome Reason', context: 'fieldMetadata.label' }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: 'Outcome Reason',
+            context: 'fieldMetadata.description',
+          }),
+        ),
+        icon: 'IconAlertTriangle',
+        isSystem: true,
+        isUIEditable: false,
+        isNullable: true,
+      },
+    }),
+    disabledFieldPermissionActions:
+      PLATFORM_WRITTEN_DISABLED_FIELD_PERMISSION_ACTIONS,
+    isAuditLogged: false,
+  },
   claimToken: {
     ...createStandardFieldFlatMetadata({
       ...args,

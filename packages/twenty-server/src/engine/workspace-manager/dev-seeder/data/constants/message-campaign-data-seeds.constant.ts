@@ -33,6 +33,15 @@ type MessageCampaignDataSeed = {
   skippedCount: number;
   bouncedCount: number;
   complainedCount: number;
+  enrolledCount: number;
+  activeEnrollmentCount: number;
+  completedEnrollmentCount: number;
+  repliedCount: number;
+  replyRate: number;
+  uniqueOpenCount: number;
+  openRate: number;
+  uniqueClickCount: number;
+  clickRate: number;
   sequenceDefinition: string | null;
   publishedSequenceDefinition: string | null;
   sequenceVersionNumber: number;
@@ -57,6 +66,15 @@ export const MESSAGE_CAMPAIGN_DATA_SEED_COLUMNS: (keyof MessageCampaignDataSeed)
     'skippedCount',
     'bouncedCount',
     'complainedCount',
+    'enrolledCount',
+    'activeEnrollmentCount',
+    'completedEnrollmentCount',
+    'repliedCount',
+    'replyRate',
+    'uniqueOpenCount',
+    'openRate',
+    'uniqueClickCount',
+    'clickRate',
     'sequenceDefinition',
     'publishedSequenceDefinition',
     'sequenceVersionNumber',
@@ -79,7 +97,8 @@ const OUTREACH_STEP_IDS = {
 };
 
 const PRODUCT_LAUNCH_STEP_ID = '20202020-5e9a-4c11-8d3f-600000000100';
-const FOUNDER_DIGEST_STEP_ID = '20202020-5e9a-4c11-8d3f-600000000101';
+export const FOUNDER_DIGEST_STEP_ID = '20202020-5e9a-4c11-8d3f-600000000101';
+export const FOUNDER_DIGEST_SENT_AT = '2026-06-18T15:00:00.000Z';
 
 const IMMEDIATE_DELAY = { mode: 'IMMEDIATE' } as const;
 
@@ -93,6 +112,13 @@ const FOUNDER_DIGEST_SENT_COUNT =
   FOUNDER_DIGEST_AUDIENCE_SIZE -
   FOUNDER_DIGEST_SKIPPED_COUNT -
   FOUNDER_DIGEST_FAILED_COUNT;
+const FOUNDER_DIGEST_DELIVERED_COUNT =
+  FOUNDER_DIGEST_SENT_COUNT - FOUNDER_DIGEST_BOUNCED_COUNT;
+const FOUNDER_DIGEST_COMPLETED_ENROLLMENT_COUNT =
+  FOUNDER_DIGEST_AUDIENCE_SIZE - 4;
+const FOUNDER_DIGEST_REPLIED_COUNT = 2;
+const FOUNDER_DIGEST_UNIQUE_OPEN_COUNT = 7;
+const FOUNDER_DIGEST_UNIQUE_CLICK_COUNT = 2;
 
 const createEmailBodyTemplate = ({
   headline,
@@ -337,6 +363,15 @@ export const getMessageCampaignDataSeeds = (
       skippedCount: 0,
       bouncedCount: 0,
       complainedCount: 0,
+      enrolledCount: 0,
+      activeEnrollmentCount: 0,
+      completedEnrollmentCount: 0,
+      repliedCount: 0,
+      replyRate: 0,
+      uniqueOpenCount: 0,
+      openRate: 0,
+      uniqueClickCount: 0,
+      clickRate: 0,
       sequenceDefinition: JSON.stringify(productLaunchSequence),
       publishedSequenceDefinition: null,
       sequenceVersionNumber: 1,
@@ -352,13 +387,34 @@ export const getMessageCampaignDataSeeds = (
       listId: MESSAGE_LIST_DATA_SEED_IDS.FOUNDERS,
       unsubscribeTopicId: unsubscribeTopicIds['unsubscribe-topic-newsletter'],
       status: MessageCampaignStatus.COMPLETED,
-      sentAt: '2026-06-18T15:00:00.000Z',
+      sentAt: FOUNDER_DIGEST_SENT_AT,
       sentCount: FOUNDER_DIGEST_SENT_COUNT,
-      deliveredCount: FOUNDER_DIGEST_SENT_COUNT - FOUNDER_DIGEST_BOUNCED_COUNT,
+      deliveredCount: FOUNDER_DIGEST_DELIVERED_COUNT,
       failedCount: FOUNDER_DIGEST_FAILED_COUNT,
       skippedCount: FOUNDER_DIGEST_SKIPPED_COUNT,
       bouncedCount: FOUNDER_DIGEST_BOUNCED_COUNT,
       complainedCount: 0,
+      enrolledCount: FOUNDER_DIGEST_AUDIENCE_SIZE,
+      activeEnrollmentCount: 0,
+      completedEnrollmentCount: FOUNDER_DIGEST_COMPLETED_ENROLLMENT_COUNT,
+      repliedCount: FOUNDER_DIGEST_REPLIED_COUNT,
+      replyRate:
+        FOUNDER_DIGEST_AUDIENCE_SIZE > 0
+          ? Math.round(
+              (FOUNDER_DIGEST_REPLIED_COUNT / FOUNDER_DIGEST_AUDIENCE_SIZE) *
+                1000,
+            ) / 10
+          : 0,
+      uniqueOpenCount: FOUNDER_DIGEST_UNIQUE_OPEN_COUNT,
+      openRate:
+        FOUNDER_DIGEST_SENT_COUNT > 0
+          ? FOUNDER_DIGEST_UNIQUE_OPEN_COUNT / FOUNDER_DIGEST_SENT_COUNT
+          : 0,
+      uniqueClickCount: FOUNDER_DIGEST_UNIQUE_CLICK_COUNT,
+      clickRate:
+        FOUNDER_DIGEST_SENT_COUNT > 0
+          ? FOUNDER_DIGEST_UNIQUE_CLICK_COUNT / FOUNDER_DIGEST_SENT_COUNT
+          : 0,
       sequenceDefinition: founderDigestSequence,
       publishedSequenceDefinition: founderDigestSequence,
       sequenceVersionNumber: 1,
@@ -382,6 +438,15 @@ export const getMessageCampaignDataSeeds = (
       skippedCount: 0,
       bouncedCount: 0,
       complainedCount: 0,
+      enrolledCount: 0,
+      activeEnrollmentCount: 0,
+      completedEnrollmentCount: 0,
+      repliedCount: 0,
+      replyRate: 0,
+      uniqueOpenCount: 0,
+      openRate: 0,
+      uniqueClickCount: 0,
+      clickRate: 0,
       sequenceDefinition: JSON.stringify(
         buildOutreachSequence({
           workspaceId,

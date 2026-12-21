@@ -266,10 +266,25 @@ export class CampaignOverviewDTO {
   completedCount: number;
 
   @Field(() => Int)
+  deliveredCount: number;
+
+  @Field(() => Int)
+  bouncedCount: number;
+
+  @Field(() => Int)
+  failedCount: number;
+
+  @Field(() => Int)
   repliedCount: number;
 
   @Field(() => Int)
   heldForCreditsCount: number;
+
+  @Field(() => Boolean)
+  hasOpenTracking: boolean;
+
+  @Field(() => Boolean)
+  hasClickTracking: boolean;
 
   @Field(() => [CampaignOverviewStepDTO])
   steps: CampaignOverviewStepDTO[];

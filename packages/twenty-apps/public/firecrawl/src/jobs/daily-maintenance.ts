@@ -7,10 +7,9 @@ import { NEWS_SCAN_KEY_PREFIX } from 'src/monitoring/company-news';
 import { startPageChecks } from 'src/monitoring/page-checks';
 import {
   getAutomationSettings,
-  getEnrichStaggerMs,
   getFirecrawlLimit,
+  getFirecrawlRequestsPerMinute,
   getRefreshIntervalDays,
-  getStaggerMs,
 } from 'src/utils/automation-settings';
 import {
   listActiveTrackedPages,
@@ -50,7 +49,7 @@ const refreshStaleCompanies = async (now: Date): Promise<number> => {
 
   return enqueueBackgroundJobs(
     companyIds.map((companyId) => ({ action: 'enrich' as const, companyId })),
-    { staggerMs: getEnrichStaggerMs() },
+    { maxPerMinute: getFirecrawlRequestsPerMinute() },
   );
 };
 
@@ -103,7 +102,7 @@ const scanNewsForWatchedCompanies = async (now: Date): Promise<number> => {
       action: 'scan-news' as const,
       companyId,
     })),
-    { staggerMs: getStaggerMs('newsScansPerMinute') },
+    { maxPerMinute: getFirecrawlRequestsPerMinute() },
   );
 };
 

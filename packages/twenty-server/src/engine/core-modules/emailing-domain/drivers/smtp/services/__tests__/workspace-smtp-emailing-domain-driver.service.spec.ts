@@ -3,8 +3,8 @@ import {
   EmailingDomainDriverExceptionCode,
 } from 'src/engine/core-modules/emailing-domain/drivers/exceptions/emailing-domain-driver.exception';
 import { WorkspaceSmtpEmailingDomainDriver } from 'src/engine/core-modules/emailing-domain/drivers/smtp/services/workspace-smtp-emailing-domain-driver.service';
+import { type EmailingLinkDomainService } from 'src/engine/core-modules/emailing-domain/services/emailing-link-domain.service';
 import { type UnsubscribeContentService } from 'src/engine/core-modules/emailing-domain/services/unsubscribe-content.service';
-import { type TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { type SmtpClientProvider } from 'src/modules/messaging/message-import-manager/drivers/smtp/providers/smtp-client.provider';
 
 describe('WorkspaceSmtpEmailingDomainDriver', () => {
@@ -13,18 +13,20 @@ describe('WorkspaceSmtpEmailingDomainDriver', () => {
   const getClient = jest.fn();
   const addTo = jest.fn((email) => email);
   const addToBatch = jest.fn((batch) => batch);
-  const getConfig = jest.fn();
+  const resolveUnsubscribeBaseUrl = jest.fn();
 
   const driver = new WorkspaceSmtpEmailingDomainDriver(
     { getClient } as unknown as SmtpClientProvider,
     { addTo, addToBatch } as unknown as UnsubscribeContentService,
-    { get: getConfig } as unknown as TwentyConfigService,
+    { resolveUnsubscribeBaseUrl } as unknown as EmailingLinkDomainService,
   );
 
   beforeEach(() => {
     jest.useRealTimers();
     jest.clearAllMocks();
-    getConfig.mockReturnValue('https://crm.example.com');
+    resolveUnsubscribeBaseUrl.mockResolvedValue(
+      'https://unsubscribe.example.com',
+    );
     getClient.mockResolvedValue({ sendMail, close });
     sendMail.mockResolvedValue({ messageId: '<smtp-msg-1@example.com>' });
   });
@@ -44,9 +46,13 @@ describe('WorkspaceSmtpEmailingDomainDriver', () => {
         html: '<p>HTML body</p>',
       });
 
+      expect(resolveUnsubscribeBaseUrl).toHaveBeenCalledWith({
+        workspaceId: 'ws-1',
+        senderDomain: 'example.com',
+      });
       expect(addTo).toHaveBeenCalledWith(
         expect.objectContaining({ connectedAccountId: 'acc-1' }),
-        'https://crm.example.com',
+        'https://unsubscribe.example.com',
       );
       expect(getClient).toHaveBeenCalledWith('acc-1');
       expect(sendMail).toHaveBeenCalledWith(

@@ -178,50 +178,23 @@ export class CommunicationRotationGroupMetadataService {
         );
 
         if (memberInputs.length > 0) {
-          const channelIds = memberInputs.map((m) => m.messageChannelId);
-          const existingElsewhere = await memberRepo.find({
-            where: { workspaceId, messageChannelId: In(channelIds) },
-          });
-          const previousByChannelId = new Map(
-            existingElsewhere.map((prev) => [prev.messageChannelId, prev]),
-          );
-
-          if (existingElsewhere.length > 0) {
-            await memberRepo.delete({
-              workspaceId,
-              messageChannelId: In(channelIds),
-            });
-          }
-
           const now = new Date();
           const memberEntities = memberInputs.map((member, index) => {
-            const previous = previousByChannelId.get(member.messageChannelId);
-            const warmupEnabled =
-              member.warmupEnabled ?? previous?.warmupEnabled ?? false;
+            const warmupEnabled = member.warmupEnabled ?? false;
 
             return memberRepo.create({
               workspaceId,
               rotationGroupId: savedGroup.id,
               messageChannelId: member.messageChannelId,
               position: member.position ?? index,
-              dailySendCapOverride:
-                member.dailySendCapOverride !== undefined
-                  ? member.dailySendCapOverride
-                  : (previous?.dailySendCapOverride ?? null),
+              dailySendCapOverride: member.dailySendCapOverride ?? null,
               warmupEnabled,
-              warmupStartCap:
-                member.warmupStartCap ?? previous?.warmupStartCap ?? null,
-              warmupIncrement:
-                member.warmupIncrement ?? previous?.warmupIncrement ?? null,
-              warmupIntervalDays:
-                member.warmupIntervalDays ??
-                previous?.warmupIntervalDays ??
-                null,
-              warmupStartedAt: warmupEnabled
-                ? (previous?.warmupStartedAt ?? now)
-                : null,
-              quarantinedUntil: previous?.quarantinedUntil ?? null,
-              quarantineReason: previous?.quarantineReason ?? null,
+              warmupStartCap: member.warmupStartCap ?? null,
+              warmupIncrement: member.warmupIncrement ?? null,
+              warmupIntervalDays: member.warmupIntervalDays ?? null,
+              warmupStartedAt: warmupEnabled ? now : null,
+              quarantinedUntil: null,
+              quarantineReason: null,
               isEnabled: member.isEnabled ?? true,
             });
           });
@@ -347,24 +320,11 @@ export class CommunicationRotationGroupMetadataService {
         );
 
         if (isDefined(input.members)) {
-          const incomingChannelIds = input.members.map(
-            (m) => m.messageChannelId,
-          );
           const previousMembers = await memberRepo.find({
-            where: [
-              {
-                rotationGroupId: existingGroup.id,
-                workspaceId,
-              },
-              ...(incomingChannelIds.length > 0
-                ? [
-                    {
-                      workspaceId,
-                      messageChannelId: In(incomingChannelIds),
-                    },
-                  ]
-                : []),
-            ],
+            where: {
+              rotationGroupId: existingGroup.id,
+              workspaceId,
+            },
           });
           const previousByChannelId = new Map(
             previousMembers.map((prev) => [prev.messageChannelId, prev]),
@@ -374,13 +334,6 @@ export class CommunicationRotationGroupMetadataService {
             rotationGroupId: existingGroup.id,
             workspaceId,
           });
-
-          if (incomingChannelIds.length > 0) {
-            await memberRepo.delete({
-              workspaceId,
-              messageChannelId: In(incomingChannelIds),
-            });
-          }
 
           if (input.members.length > 0) {
             const now = new Date();

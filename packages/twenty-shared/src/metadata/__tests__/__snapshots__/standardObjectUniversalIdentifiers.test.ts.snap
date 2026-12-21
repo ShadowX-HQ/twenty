@@ -1384,6 +1384,9 @@ exports[`STANDARD_OBJECTS universal identifiers should never change without an e
       "openedAt": {
         "universalIdentifier": "9b677ffb-a9a1-4b4f-80ab-8be9ccb20b26",
       },
+      "outcomeReason": {
+        "universalIdentifier": "c477391b-79ac-4e7d-83b9-75dabfaaa7d8",
+      },
       "personId": {
         "universalIdentifier": "d12ac3bc-7d2c-4317-9c80-663e58ffbea2",
       },

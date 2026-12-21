@@ -94,7 +94,6 @@ const runCompanyOperation = async (
     await enqueueCompanyOperationPage({
       operation,
       filter: { id: { in: selection.companyIds } },
-      delayMs: 0,
     });
   } else if (selection) {
     queued = await countCompanies(selection.filter);
@@ -103,7 +102,6 @@ const runCompanyOperation = async (
       await enqueueCompanyOperationPage({
         operation,
         filter: selection.filter,
-        delayMs: 0,
       });
     }
   }

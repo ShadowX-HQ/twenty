@@ -12,10 +12,18 @@ export class LogicFunctionExecutionThrottleService {
   ) {}
 
   async consumeToken(workspaceId: string): Promise<boolean> {
+    const limit = this.twentyConfigService.get(
+      'LOGIC_FUNCTION_EXEC_THROTTLE_LIMIT',
+    );
+
+    if (limit <= 0) {
+      return true;
+    }
+
     const admittedCount = await this.throttlerService.tokenBucketConsumeUpTo(
       `${workspaceId}-logic-function-execution`,
       1,
-      this.twentyConfigService.get('LOGIC_FUNCTION_EXEC_THROTTLE_LIMIT'),
+      limit,
       this.twentyConfigService.get('LOGIC_FUNCTION_EXEC_THROTTLE_TTL'),
     );
 

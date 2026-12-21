@@ -16,6 +16,27 @@ export const DEFAULT_SITEONE_CONFIG: SiteOneConfig = {
   crawlTimeLimitMinutes: 180,
 };
 
+export const SITEONE_PACING_PRESETS = [
+  {
+    value: 'slow',
+    label: 'Slow (1/min)',
+    rate: 1,
+    description: 'Conservative pace for a single crawler instance.',
+  },
+  {
+    value: 'balanced',
+    label: 'Balanced (2/min)',
+    rate: 2,
+    description: 'Recommended default to keep the crawler queue healthy.',
+  },
+  {
+    value: 'fast',
+    label: 'Fast (6/min)',
+    rate: 6,
+    description: 'Higher throughput for scaled crawler deployments.',
+  },
+] as const;
+
 export const MIN_MAX_URLS = 10;
 
 type Environment = Record<string, string | undefined>;

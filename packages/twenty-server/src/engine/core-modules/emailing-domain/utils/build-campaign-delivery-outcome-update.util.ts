@@ -1,3 +1,4 @@
+import { isNonEmptyString } from '@sniptt/guards';
 import { assertUnreachable } from 'twenty-shared/utils';
 
 import { type CampaignDeliveryWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-delivery.workspace-entity';
@@ -12,27 +13,32 @@ type CampaignDeliveryOutcomeUpdate = Partial<
     | 'complainedAt'
     | 'rejectedAt'
     | 'renderingFailedAt'
+    | 'outcomeReason'
   >
 >;
 
 export const buildCampaignDeliveryOutcomeUpdate = ({
   outcome,
   occurredAt,
+  outcomeReason,
 }: {
   outcome: CampaignProviderOutcome;
   occurredAt: Date;
+  outcomeReason?: string | null;
 }): CampaignDeliveryOutcomeUpdate => {
+  const reasonUpdate = isNonEmptyString(outcomeReason) ? { outcomeReason } : {};
+
   switch (outcome) {
     case CAMPAIGN_PROVIDER_OUTCOME.DELIVERED:
       return { deliveredAt: occurredAt };
     case CAMPAIGN_PROVIDER_OUTCOME.BOUNCED:
-      return { bouncedAt: occurredAt };
+      return { bouncedAt: occurredAt, ...reasonUpdate };
     case CAMPAIGN_PROVIDER_OUTCOME.COMPLAINED:
-      return { complainedAt: occurredAt };
+      return { complainedAt: occurredAt, ...reasonUpdate };
     case CAMPAIGN_PROVIDER_OUTCOME.REJECTED:
-      return { rejectedAt: occurredAt };
+      return { rejectedAt: occurredAt, ...reasonUpdate };
     case CAMPAIGN_PROVIDER_OUTCOME.RENDERING_FAILED:
-      return { renderingFailedAt: occurredAt };
+      return { renderingFailedAt: occurredAt, ...reasonUpdate };
     case CAMPAIGN_PROVIDER_OUTCOME.SOFT_BOUNCED:
       return {};
     default:

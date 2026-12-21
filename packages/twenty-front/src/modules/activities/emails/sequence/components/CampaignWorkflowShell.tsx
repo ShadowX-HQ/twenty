@@ -4,19 +4,13 @@ import { useStore } from 'jotai';
 import { useEffect, useState } from 'react';
 import { MessageCampaignStatus } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
-import {
-  IconHistory,
-  IconLayoutDashboard,
-  IconSend,
-  IconSitemap,
-} from 'twenty-ui/icon';
+import { IconHistory, IconSend, IconSitemap } from 'twenty-ui/icon';
 import { Text } from 'twenty-ui/primitives/typography';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { CampaignActivityTab } from '@/activities/emails/sequence/components/CampaignActivityTab';
 import { CampaignHeaderActions } from '@/activities/emails/sequence/components/CampaignHeaderActions';
 import { CampaignLaunchTab } from '@/activities/emails/sequence/components/CampaignLaunchTab';
-import { CampaignOverviewTab } from '@/activities/emails/sequence/components/CampaignOverviewTab';
 import { CAMPAIGN_TAB_IDS } from '@/activities/emails/sequence/constants/CampaignTabIds';
 import { useCampaignSequenceActions } from '@/activities/emails/sequence/hooks/useCampaignSequenceActions';
 import { campaignIdByCoreWorkflowIdFamilyState } from '@/activities/emails/sequence/states/campaignIdByCoreWorkflowIdFamilyState';
@@ -117,11 +111,6 @@ export const CampaignWorkflowShell = ({
 
   const componentInstanceId = `campaign-tabs-${campaign.id}`;
   const tabs = [
-    {
-      id: CAMPAIGN_TAB_IDS.OVERVIEW,
-      title: t`Overview`,
-      Icon: IconLayoutDashboard,
-    },
     { id: CAMPAIGN_TAB_IDS.SEQUENCE, title: t`Sequence`, Icon: IconSitemap },
     { id: CAMPAIGN_TAB_IDS.ACTIVITY, title: t`Activity`, Icon: IconHistory },
     { id: CAMPAIGN_TAB_IDS.LAUNCH, title: t`Launch`, Icon: IconSend },
@@ -129,7 +118,7 @@ export const CampaignWorkflowShell = ({
   const defaultTabId =
     campaign.status === MessageCampaignStatus.DRAFT
       ? CAMPAIGN_TAB_IDS.SEQUENCE
-      : CAMPAIGN_TAB_IDS.OVERVIEW;
+      : CAMPAIGN_TAB_IDS.ACTIVITY;
   const activeTabId = useTabListActiveTabId({
     componentInstanceId,
     visibleTabIds: tabs.map((tab) => tab.id),
@@ -156,11 +145,11 @@ export const CampaignWorkflowShell = ({
       </TabListRoot>
 
       <StyledTabContent>
-        {activeTabId === CAMPAIGN_TAB_IDS.OVERVIEW && (
-          <CampaignOverviewTab key={campaign.status} campaign={campaign} />
-        )}
         {activeTabId === CAMPAIGN_TAB_IDS.ACTIVITY && (
-          <CampaignActivityTab key={campaign.status} campaign={campaign} />
+          <CampaignActivityTab
+            key={`${campaign.id}:${campaign.status}`}
+            campaign={campaign}
+          />
         )}
         {activeTabId === CAMPAIGN_TAB_IDS.LAUNCH && (
           <CampaignLaunchTab

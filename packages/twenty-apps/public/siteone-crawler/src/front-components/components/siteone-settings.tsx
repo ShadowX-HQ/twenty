@@ -20,6 +20,7 @@ import { FrontComponentThemeProvider } from 'src/front-components/components/fro
 import { SettingsNumberField } from 'src/front-components/components/settings-number-field';
 import { SettingsOptionCardContent } from 'src/front-components/components/settings-option-card-content';
 import { SettingsOptionCardContentSwitch } from 'src/front-components/components/settings-option-card-content-switch';
+import { SettingsPacingField } from 'src/front-components/components/settings-pacing-field';
 import { StyledSettingsSectionStack } from 'src/front-components/components/styled-settings-section-stack';
 import { executeSiteOneAction } from 'src/front-components/utils/execute-siteone-action.util';
 import { saveApplicationVariables } from 'src/front-components/utils/save-application-variables.util';
@@ -27,6 +28,7 @@ import {
   DEFAULT_SITEONE_API_URL,
   DEFAULT_SITEONE_CONFIG,
   MIN_MAX_URLS,
+  SITEONE_PACING_PRESETS,
 } from 'src/utils/siteone-config';
 
 type HealthResult = {
@@ -321,42 +323,13 @@ export const SiteOneSettings = () => {
               onSave={save}
             />
 
-            <SettingsNumberField
-              label="Re-crawls per day"
-              description="Most companies the daily refresh queues for a new crawl, oldest first."
-              variableName={SITEONE_VARIABLE_NAMES.refreshesPerDay}
-              fallback={DEFAULT_SITEONE_CONFIG.refreshesPerDay}
-              min={1}
-              disabled={isSaving}
-              onSave={save}
-            />
-
-            <SettingsNumberField
-              label="Crawls started per minute"
-              description="Spaces out queued crawls so the service queue does not overflow. 0 turns pacing off."
+            <SettingsPacingField
+              label="Pacing"
+              description="Spaces out queued crawls so the service queue does not overflow."
+              unitLabel="crawls per minute"
               variableName={SITEONE_VARIABLE_NAMES.crawlsPerMinute}
-              fallback={DEFAULT_SITEONE_CONFIG.crawlsPerMinute}
-              min={0}
-              disabled={isSaving}
-              onSave={save}
-            />
-
-            <SettingsNumberField
-              label="Start attempts while busy"
-              description="How many times a crawl is started while the service queue is full, 10 minutes apart, before the company is marked failed."
-              variableName={SITEONE_VARIABLE_NAMES.busyStartAttempts}
-              fallback={DEFAULT_SITEONE_CONFIG.busyStartAttempts}
-              min={1}
-              disabled={isSaving}
-              onSave={save}
-            />
-
-            <SettingsNumberField
-              label="Crawl time limit (minutes)"
-              description="A crawl still running after this long is cancelled and marked failed."
-              variableName={SITEONE_VARIABLE_NAMES.crawlTimeLimitMinutes}
-              fallback={DEFAULT_SITEONE_CONFIG.crawlTimeLimitMinutes}
-              min={1}
+              defaultRate={DEFAULT_SITEONE_CONFIG.crawlsPerMinute}
+              presets={SITEONE_PACING_PRESETS}
               disabled={isSaving}
               onSave={save}
             />

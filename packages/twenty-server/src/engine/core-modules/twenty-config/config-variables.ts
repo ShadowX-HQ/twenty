@@ -806,11 +806,14 @@ export class ConfigVariables {
 
   @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.LOGIC_FUNCTION_CONFIG,
-    description: 'Throttle limit for logic function execution',
+    description:
+      'Throttle limit for logic function execution. 0 means no limit',
     type: ConfigVariableType.NUMBER,
   })
   @CastToPositiveNumber()
-  LOGIC_FUNCTION_EXEC_THROTTLE_LIMIT = 1000;
+  @IsInt()
+  @Min(0)
+  LOGIC_FUNCTION_EXEC_THROTTLE_LIMIT = 0;
 
   // milliseconds
   @ConfigVariablesMetadata({
@@ -824,25 +827,37 @@ export class ConfigVariables {
   @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.LOGIC_FUNCTION_CONFIG,
     description:
-      'Maximum background jobs of one application running at once across all workers, so one app cannot take every logic function worker slot. 0 means no cap',
-    type: ConfigVariableType.NUMBER,
-  })
-  @CastToPositiveNumber()
-  @IsInt()
-  @Min(0)
-  LOGIC_FUNCTION_MAX_RUNNING_JOBS_PER_APPLICATION = 8;
-
-  @ConfigVariablesMetadata({
-    group: ConfigVariablesGroup.LOGIC_FUNCTION_CONFIG,
-    description:
-      'Maximum number of child processes the local driver runs at once in each server or worker process. Further executions wait for a free slot',
+      'Maximum background jobs processed in parallel per worker process on the logic function queue',
     type: ConfigVariableType.NUMBER,
     isEnvOnly: true,
   })
   @CastToPositiveNumber()
   @IsInt()
   @Min(1)
-  LOGIC_FUNCTION_LOCAL_MAX_CONCURRENT_EXECUTIONS = 5;
+  LOGIC_FUNCTION_QUEUE_CONCURRENCY = 20;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.LOGIC_FUNCTION_CONFIG,
+    description:
+      'Maximum background jobs of one application running at once across all workers, so one app cannot take every logic function worker slot. 0 means no cap',
+    type: ConfigVariableType.NUMBER,
+  })
+  @CastToPositiveNumber()
+  @IsInt()
+  @Min(0)
+  LOGIC_FUNCTION_MAX_RUNNING_JOBS_PER_APPLICATION = 0;
+
+  @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.LOGIC_FUNCTION_CONFIG,
+    description:
+      'Maximum number of child processes the local driver runs at once in each server or worker process. 0 means no cap beyond the worker queue concurrency',
+    type: ConfigVariableType.NUMBER,
+    isEnvOnly: true,
+  })
+  @CastToPositiveNumber()
+  @IsInt()
+  @Min(0)
+  LOGIC_FUNCTION_LOCAL_MAX_CONCURRENT_EXECUTIONS = 0;
 
   @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.LOGIC_FUNCTION_CONFIG,
@@ -2036,11 +2051,11 @@ export class ConfigVariables {
   @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.RATE_LIMITING,
     description:
-      'Maximum number of API requests allowed per application across all workspaces in the rate limiting window',
+      'Maximum number of API requests allowed per application across all workspaces in the rate limiting window. 0 means no limit',
     type: ConfigVariableType.NUMBER,
   })
   @CastToPositiveNumber()
-  APPLICATION_API_RATE_LIMITING_LIMIT = 500;
+  APPLICATION_API_RATE_LIMITING_LIMIT = 0;
 
   @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.RATE_LIMITING,
@@ -2135,20 +2150,20 @@ export class ConfigVariables {
   @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.RATE_LIMITING,
     description:
-      'Maximum number of jobs a single application installation can enqueue in the rate limiting window',
+      'Maximum number of jobs a single application installation can enqueue in the rate limiting window. 0 means no limit',
     type: ConfigVariableType.NUMBER,
   })
   @CastToPositiveNumber()
-  APPLICATION_JOB_ENQUEUE_RATE_LIMITING_LIMIT = 500;
+  APPLICATION_JOB_ENQUEUE_RATE_LIMITING_LIMIT = 0;
 
   @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.RATE_LIMITING,
     description:
-      'Maximum number of jobs enqueued per application registration across all workspaces in the rate limiting window',
+      'Maximum number of jobs enqueued per application registration across all workspaces in the rate limiting window. 0 means no limit',
     type: ConfigVariableType.NUMBER,
   })
   @CastToPositiveNumber()
-  APPLICATION_REGISTRATION_JOB_ENQUEUE_RATE_LIMITING_LIMIT = 2000;
+  APPLICATION_REGISTRATION_JOB_ENQUEUE_RATE_LIMITING_LIMIT = 0;
 
   @CastToPositiveNumber()
   @ConfigVariablesMetadata({

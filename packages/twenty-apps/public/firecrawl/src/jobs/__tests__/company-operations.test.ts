@@ -29,8 +29,10 @@ const page = (ids: string[], endCursor?: string) => ({
 });
 
 const enqueuedPayloads = () =>
-  enqueueJobs.mock.calls.flatMap(
-    ([call]) => (call as { payloads: unknown[] }).payloads,
+  enqueueJobs.mock.calls.flatMap(([call]) =>
+    ((call as { jobs: { payload: unknown }[] }).jobs ?? []).map(
+      (job) => job.payload,
+    ),
   );
 
 describe('readCompanySelection', () => {
@@ -60,13 +62,12 @@ describe('queueCompanyOperationPage', () => {
     enqueueJobs.mockReset();
   });
 
-  it('queues the next page before the current one', async () => {
+  it('queues the next page before the current one and paces watch jobs', async () => {
     query.mockResolvedValueOnce(page(['a', 'b'], 'cursor-1'));
 
     await queueCompanyOperationPage({
       operation: 'watch',
       filter: { name: {} },
-      delayMs: 1_000,
     });
 
     expect(enqueuedPayloads()).toEqual([
@@ -75,27 +76,26 @@ describe('queueCompanyOperationPage', () => {
         operation: 'watch',
         filter: { name: {} },
         after: 'cursor-1',
-        delayMs: 11_000,
       },
       { action: 'watch', companyId: 'a', watch: true },
       { action: 'watch', companyId: 'b', watch: true },
     ]);
+    expect(enqueueJobs.mock.calls[0][0].limiter).toBeUndefined();
+    expect(enqueueJobs.mock.calls[1][0].limiter).toEqual({
+      max: 6,
+      durationMs: 60_000,
+    });
   });
 
-  it('waits in steps when the page is scheduled past the queue delay limit', async () => {
-    const dayMs = 24 * 60 * 60 * 1000;
+  it('leaves unwatch jobs unpaced', async () => {
+    query.mockResolvedValueOnce(page(['a']));
 
     await queueCompanyOperationPage({
-      operation: 'enrich',
+      operation: 'unwatch',
       filter: {},
-      delayMs: 10 * dayMs,
     });
 
-    expect(query).not.toHaveBeenCalled();
-    expect(enqueueJobs.mock.calls[0][0]).toMatchObject({
-      delayMs: dayMs,
-      payloads: [{ action: 'company-operation-page', delayMs: 9 * dayMs }],
-    });
+    expect(enqueueJobs.mock.calls[0][0].limiter).toBeUndefined();
   });
 
   it('stops on the last page', async () => {
@@ -105,10 +105,13 @@ describe('queueCompanyOperationPage', () => {
       operation: 'enrich',
       filter: {},
       after: 'cursor-9',
-      delayMs: 0,
     });
 
     expect(query.mock.calls[0][0].companies.__args.after).toBe('cursor-9');
     expect(enqueuedPayloads()).toEqual([{ action: 'enrich', companyId: 'a' }]);
+    expect(enqueueJobs.mock.calls[0][0].limiter).toEqual({
+      max: 6,
+      durationMs: 60_000,
+    });
   });
 });

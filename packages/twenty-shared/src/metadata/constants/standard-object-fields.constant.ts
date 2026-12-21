@@ -299,6 +299,9 @@ export const STANDARD_OBJECT_FIELDS = {
     failureReason: {
       universalIdentifier: '5a080f14-de17-41a8-a2d7-e9287628db30',
     },
+    outcomeReason: {
+      universalIdentifier: 'c477391b-79ac-4e7d-83b9-75dabfaaa7d8',
+    },
     claimToken: { universalIdentifier: '66b78eb0-7a53-4ad6-929a-156183490eb3' },
     claimExpiresAt: {
       universalIdentifier: 'ba84a4ba-65ca-43dd-b72c-4b0f2f5b2f44',

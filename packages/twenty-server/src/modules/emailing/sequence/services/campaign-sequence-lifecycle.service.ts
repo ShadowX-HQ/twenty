@@ -630,6 +630,14 @@ export class CampaignSequenceLifecycleService {
             ...(isDefined(sendingSchedule) ? { sendingSchedule } : {}),
           });
 
+          if (isActiveOrPaused && isDefined(normalizedSequence)) {
+            await this.reconcileOrphanedEnrollments({
+              workspaceId,
+              campaignId: campaign.id,
+              sequence: normalizedSequence,
+            });
+          }
+
           const updated = await campaignRepo.findOneByOrFail({
             id: campaign.id,
           });
@@ -883,6 +891,14 @@ export class CampaignSequenceLifecycleService {
               }
             : {}),
         });
+
+        if (isPaused && isDefined(normalizedSequence)) {
+          await this.reconcileOrphanedEnrollments({
+            workspaceId,
+            campaignId: existing.id,
+            sequence: normalizedSequence,
+          });
+        }
 
         return {
           campaignId: existing.id,
@@ -1808,6 +1824,12 @@ export class CampaignSequenceLifecycleService {
             publishedSequenceDefinition: sequence,
           });
 
+          await this.reconcileOrphanedEnrollments({
+            workspaceId,
+            campaignId: campaign.id,
+            sequence,
+          });
+
           const enrollmentRepo =
             this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
               CampaignEnrollmentWorkspaceEntity,
@@ -2107,6 +2129,82 @@ export class CampaignSequenceLifecycleService {
     });
 
     return true;
+  }
+
+  private async reconcileOrphanedEnrollments({
+    workspaceId,
+    campaignId,
+    sequence,
+  }: {
+    workspaceId: string;
+    campaignId: string;
+    sequence: CampaignSequenceDefinition;
+  }): Promise<number> {
+    const validStepIds = new Set(sequence.steps.map((step) => step.id));
+    const enrollmentRepo =
+      this.workspaceOrmManager.getRepositoryWithoutPermissionChecks(
+        CampaignEnrollmentWorkspaceEntity,
+        { shouldSkipEventEmission: true },
+      );
+
+    const nonTerminalEnrollments = await enrollmentRepo.find({
+      where: {
+        campaignId,
+        status: In(NON_TERMINAL_CAMPAIGN_ENROLLMENT_STATUSES),
+      },
+      select: ['id', 'currentStepId', 'stepHistory'],
+    });
+
+    const orphanedEnrollments = nonTerminalEnrollments.filter(
+      (enrollment) =>
+        isDefined(enrollment.currentStepId) &&
+        !validStepIds.has(enrollment.currentStepId),
+    );
+
+    if (orphanedEnrollments.length === 0) {
+      return 0;
+    }
+
+    await this.pendingWakeUpService.cancelMany({
+      workspaceId,
+      ownerType: CAMPAIGN_ENROLLMENT_WAKE_UP_OWNER_TYPE,
+      ownerIds: orphanedEnrollments.map(({ id }) => id),
+    });
+
+    for (const enrollment of orphanedEnrollments) {
+      const stepHistory = enrollment.stepHistory ?? [];
+      const lastFinishedAt = stepHistory[stepHistory.length - 1]?.finishedAt;
+      const parsedFinishedAt = isDefined(lastFinishedAt)
+        ? new Date(lastFinishedAt)
+        : undefined;
+      const completedAt =
+        isDefined(parsedFinishedAt) && !Number.isNaN(parsedFinishedAt.getTime())
+          ? parsedFinishedAt
+          : new Date();
+
+      await enrollmentRepo.update(
+        {
+          id: enrollment.id,
+          status: In(NON_TERMINAL_CAMPAIGN_ENROLLMENT_STATUSES),
+          currentStepId: enrollment.currentStepId,
+        },
+        {
+          status: 'COMPLETED',
+          currentStepId: null,
+          currentStepPhase: null,
+          nextExecutionAt: null,
+          pausedPriorStatus: null,
+          completedAt,
+        },
+      );
+    }
+
+    await this.executionService.refreshCampaignProgress({
+      workspaceId,
+      campaignId,
+    });
+
+    return orphanedEnrollments.length;
   }
 
   async getStepMetrics({

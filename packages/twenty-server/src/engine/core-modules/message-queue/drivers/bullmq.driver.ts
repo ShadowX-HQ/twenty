@@ -124,6 +124,7 @@ export class BullMQDriver
   private readonly jobSizeLimiter: JobSizeLimiter;
   private readonly jobMemoryLimiter: JobMemoryLimiter;
   private reportedMemoryGroupKeys = new Set<string>();
+  private lastConcurrencyThrottleLogAtByKey = new Map<string, number>();
 
   constructor(
     private options: BullMQDriverOptions,
@@ -387,10 +388,13 @@ export class BullMQDriver
     handler: (job: MessageQueueJob<T>) => Promise<void>,
     options?: MessageQueueWorkerOptions,
   ) {
+    const resolvedConcurrency = isDefined(options?.concurrencyConfigVariable)
+      ? this.twentyConfigService.get(options.concurrencyConfigVariable)
+      : options?.concurrency;
     const workerOptions = {
       ...this.options,
-      ...(isDefined(options?.concurrency)
-        ? { concurrency: options.concurrency }
+      ...(isDefined(resolvedConcurrency)
+        ? { concurrency: resolvedConcurrency }
         : {}),
       ...(isDefined(options?.lockDuration)
         ? { lockDuration: options.lockDuration }
@@ -624,6 +628,27 @@ export class BullMQDriver
         attributes: { queue: queueName },
         shouldStoreInCache: false,
       });
+
+      const logKey = `${queueName}:${concurrencyGroupKey}`;
+      const now = Date.now();
+      const lastLoggedAt =
+        this.lastConcurrencyThrottleLogAtByKey.get(logKey) ?? 0;
+
+      if (now - lastLoggedAt >= 60_000) {
+        if (this.lastConcurrencyThrottleLogAtByKey.size > 1_000) {
+          for (const [key, loggedAt] of this
+            .lastConcurrencyThrottleLogAtByKey) {
+            if (now - loggedAt >= 60_000) {
+              this.lastConcurrencyThrottleLogAtByKey.delete(key);
+            }
+          }
+        }
+
+        this.lastConcurrencyThrottleLogAtByKey.set(logKey, now);
+        this.logger.warn(
+          `Deferring job on queue ${queueName} for ${concurrencyGroupKey}: reached LOGIC_FUNCTION_MAX_RUNNING_JOBS_PER_APPLICATION=${maxRunning}`,
+        );
+      }
 
       await job.moveToDelayed(
         Date.now() +

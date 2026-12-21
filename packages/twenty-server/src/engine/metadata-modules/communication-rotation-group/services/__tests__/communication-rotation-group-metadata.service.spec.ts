@@ -342,4 +342,52 @@ describe('CommunicationRotationGroupMetadataService', () => {
       );
     });
   });
+
+  describe('multi-group membership on updateGroup', () => {
+    it('only replaces members inside the updated group', async () => {
+      rotationGroupRepository.findOne
+        .mockResolvedValueOnce({
+          id: GROUP_A_ID,
+          workspaceId: WORKSPACE_ID,
+          name: 'Outbound',
+          channelKind: CommunicationChannelKind.EMAIL,
+          members: [],
+        })
+        .mockResolvedValueOnce({
+          id: GROUP_A_ID,
+          workspaceId: WORKSPACE_ID,
+          name: 'Outbound',
+          channelKind: CommunicationChannelKind.EMAIL,
+          members: [],
+        });
+      messageChannelRepository.find.mockResolvedValue([
+        {
+          id: CHANNEL_1_ID,
+          workspaceId: WORKSPACE_ID,
+          type: MessageChannelType.EMAIL_GROUP,
+          handle: 'sales@acme.com',
+          connectedAccount: {
+            id: 'acc-1',
+            provider: ConnectedAccountProvider.EMAIL_GROUP,
+            handle: 'sales@acme.com',
+          },
+        },
+      ]);
+      txMemberRepo.find.mockResolvedValue([]);
+
+      await service.updateGroup({
+        workspaceId: WORKSPACE_ID,
+        input: {
+          id: GROUP_A_ID,
+          members: [{ messageChannelId: CHANNEL_1_ID, position: 0 }],
+        },
+      });
+
+      expect(txMemberRepo.delete).toHaveBeenCalledTimes(1);
+      expect(txMemberRepo.delete).toHaveBeenCalledWith({
+        rotationGroupId: GROUP_A_ID,
+        workspaceId: WORKSPACE_ID,
+      });
+    });
+  });
 });

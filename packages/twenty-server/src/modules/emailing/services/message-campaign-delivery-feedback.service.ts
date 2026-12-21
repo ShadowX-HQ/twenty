@@ -31,13 +31,19 @@ export class MessageCampaignDeliveryFeedbackService {
     deliveryId,
     outcome,
     occurredAt,
+    outcomeReason,
   }: {
     workspaceId: string;
     deliveryId: string;
     outcome: CampaignProviderOutcome;
     occurredAt: Date;
+    outcomeReason?: string | null;
   }): Promise<boolean> {
-    const update = buildCampaignDeliveryOutcomeUpdate({ outcome, occurredAt });
+    const update = buildCampaignDeliveryOutcomeUpdate({
+      outcome,
+      occurredAt,
+      outcomeReason,
+    });
     const [outcomeColumn] = Object.keys(update);
 
     if (!isDefined(outcomeColumn)) {

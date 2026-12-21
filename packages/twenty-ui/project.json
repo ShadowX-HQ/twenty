@@ -164,7 +164,7 @@
       "configurations": {
         "test": {},
         "docs": {
-          "command": "NODE_OPTIONS='--max-old-space-size=10240' storybook build --disable-telemetry"
+          "command": "node ../../scripts/run-with-env.mjs NODE_OPTIONS=--max-old-space-size=10240 -- storybook build --disable-telemetry"
         }
       }
     },
@@ -173,7 +173,11 @@
       "cache": false,
       "options": {
         "cwd": "{projectRoot}",
-        "command": "mkdir -p ../../.cache/ui-docs && storybook index --output-file ../../.cache/ui-docs/storybook-index.json --disable-telemetry"
+        "commands": [
+          "node -e \"require('fs').mkdirSync('../../.cache/ui-docs', { recursive: true })\"",
+          "storybook index --output-file ../../.cache/ui-docs/storybook-index.json --disable-telemetry"
+        ],
+        "parallel": false
       }
     },
     "storybook:serve:dev": { "options": { "port": 6008 } },
@@ -183,7 +187,7 @@
     },
     "storybook:test": {
       "options": {
-        "command": "STORYBOOK_COVERAGE=true vitest run --coverage --shard={args.shard} --project storybook --project reduced-motion"
+        "command": "node ../../scripts/run-with-env.mjs STORYBOOK_COVERAGE=true -- vitest run --coverage --shard={args.shard} --project storybook --project reduced-motion"
       }
     },
     "storybook:test:no-coverage": {

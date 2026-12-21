@@ -109,7 +109,10 @@ describe('CampaignDeliveryStatusReportService', () => {
     );
 
     expect(recordProviderOutcome).toHaveBeenCalledWith(
-      expect.objectContaining({ outcome: CAMPAIGN_PROVIDER_OUTCOME.BOUNCED }),
+      expect.objectContaining({
+        outcome: CAMPAIGN_PROVIDER_OUTCOME.BOUNCED,
+        outcomeReason: '550 5.1.1 no such user',
+      }),
     );
     expect(suppress).toHaveBeenCalledWith(
       expect.objectContaining({

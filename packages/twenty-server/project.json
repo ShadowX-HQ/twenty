@@ -14,7 +14,7 @@
         "commands": [
           "rimraf dist",
           "nest build --path ./tsconfig.build.json",
-          "node -e \"const fs = require('fs'); fs.mkdirSync('dist/assets/twenty-client-sdk', { recursive: true }); fs.copyFileSync('../twenty-client-sdk/package.json', 'dist/assets/twenty-client-sdk/package.json'); fs.cpSync('../twenty-client-sdk/dist', 'dist/assets/twenty-client-sdk/dist', { recursive: true });\""
+          "node scripts/copy-sdk-client-assets.mjs"
         ]
       },
       "dependsOn": ["^build"]
@@ -24,7 +24,7 @@
       "options": {
         "cwd": "packages/twenty-server",
         "commands": [
-          "TS_NODE_TRANSPILE_ONLY=true NODE_ENV=test NODE_OPTIONS=\"--max-old-space-size=6144\" nx jest --config ./jest-integration-secure.config.ts --logHeapUsage"
+          "node ../../scripts/run-with-env.mjs TS_NODE_TRANSPILE_ONLY=true NODE_ENV=test NODE_OPTIONS=--max-old-space-size=6144 -- nx jest --config ./jest-integration-secure.config.ts --logHeapUsage"
         ]
       },
       "parallel": false
@@ -34,7 +34,7 @@
       "options": {
         "cwd": "packages/twenty-server",
         "commands": [
-          "TS_NODE_TRANSPILE_ONLY=true NODE_ENV=test NODE_OPTIONS=\"--max-old-space-size=6144\" nx jest --config ./jest-integration.config.ts --logHeapUsage"
+          "node ../../scripts/run-with-env.mjs TS_NODE_TRANSPILE_ONLY=true NODE_ENV=test NODE_OPTIONS=--max-old-space-size=6144 -- nx jest --config ./jest-integration.config.ts --logHeapUsage"
         ]
       },
       "parallel": false,
@@ -42,7 +42,8 @@
         "with-db-reset": {
           "cwd": "packages/twenty-server",
           "commands": [
-            "NODE_ENV=test NODE_OPTIONS=\"--max-old-space-size=12288 --import tsx/esm\" nx database:reset > reset-logs.log && TS_NODE_TRANSPILE_ONLY=true NODE_ENV=test NODE_OPTIONS=\"--max-old-space-size=6144\" nx jest --config ./jest-integration.config.ts --logHeapUsage"
+            "node ../../scripts/run-with-env.mjs NODE_ENV=test \"NODE_OPTIONS=--max-old-space-size=12288 --import tsx/esm\" -- nx database:reset",
+            "node ../../scripts/run-with-env.mjs TS_NODE_TRANSPILE_ONLY=true NODE_ENV=test NODE_OPTIONS=--max-old-space-size=6144 -- nx jest --config ./jest-integration.config.ts --logHeapUsage"
           ]
         }
       }
@@ -68,14 +69,22 @@
         "env": {
           "NODE_ENV": "development"
         },
-        "command": "rimraf dist && nest start --watch"
+        "commands": [
+          "rimraf dist",
+          "node scripts/copy-sdk-client-assets.mjs",
+          "nest start --watch"
+        ],
+        "parallel": false
       }
     },
     "start:ci": {
       "executor": "nx:run-commands",
       "options": {
         "cwd": "packages/twenty-server",
-        "command": "NODE_ENV=development nest start"
+        "env": {
+          "NODE_ENV": "development"
+        },
+        "command": "nest start"
       }
     },
     "start:ci-if-needed": {
@@ -83,7 +92,7 @@
       "dependsOn": ["build"],
       "options": {
         "cwd": "packages/twenty-server",
-        "command": "curl -f -s http://localhost:3000/healthz > /dev/null 2>&1 && echo '✅ Server already running' || (echo '🚀 Server not running, starting...' && nohup nest start &)"
+        "command": "node -e \"const {spawn}=require('child_process'); fetch('http://127.0.0.1:3000/healthz').then((r)=>{if(r.ok){console.log('Server already running');process.exit(0);}throw new Error();}).catch(()=>{console.log('Server not running, starting...');const c=spawn('nest',['start'],{detached:true,stdio:'ignore',shell:process.platform==='win32'});c.unref();});\""
       }
     },
     "start:debug": {
@@ -91,7 +100,15 @@
       "dependsOn": ["^build"],
       "options": {
         "cwd": "packages/twenty-server",
-        "command": "rimraf dist && NODE_ENV=development nest start --watch --debug"
+        "env": {
+          "NODE_ENV": "development"
+        },
+        "commands": [
+          "rimraf dist",
+          "node scripts/copy-sdk-client-assets.mjs",
+          "nest start --watch --debug"
+        ],
+        "parallel": false
       }
     },
     "reset:env": {
@@ -101,7 +118,7 @@
       "cache": true,
       "options": {
         "cwd": "{projectRoot}",
-        "command": "cp .env.example .env"
+        "command": "node -e \"require('fs').copyFileSync('.env.example', '.env')\""
       }
     },
     "reset:env:e2e-testing-server": {
@@ -111,7 +128,7 @@
       "cache": true,
       "options": {
         "cwd": "{projectRoot}",
-        "command": "cp .env.e2e-testing-server .env"
+        "command": "node -e \"require('fs').copyFileSync('.env.e2e-testing-server', '.env')\""
       }
     },
     "command": {
@@ -176,12 +193,12 @@
       ],
       "options": {
         "cwd": "{projectRoot}",
-        "command": "npx oxlint --type-aware -c .oxlintrc.json src/ test/ && (npx oxfmt --check src/ test/ || (echo 'ERROR: oxfmt formatting check failed! Fix with: npx nx lint twenty-server --configuration=fix' && false))"
+        "command": "node ../../scripts/nx-lint.mjs --type-aware --config .oxlintrc.json --fix-hint \"npx nx lint twenty-server --configuration=fix\" -- src/ test/"
       },
       "configurations": {
         "ci": {},
         "fix": {
-          "command": "npx oxlint --type-aware --fix -c .oxlintrc.json src/ test/ && npx oxfmt src/ test/"
+          "command": "node ../../scripts/nx-lint.mjs --fix --type-aware --config .oxlintrc.json -- src/ test/"
         }
       }
     },
@@ -190,11 +207,11 @@
       "dependsOn": ["twenty-oxlint-rules:build"],
       "options": {
         "cwd": "{projectRoot}",
-        "command": "FILES=$(git diff --name-only --relative --diff-filter=d main...HEAD -- src/ test/ | grep -E '\\.(ts|tsx)$'); [ -z \"$FILES\" ] && echo 'No changed files.' || (npx oxlint --type-aware -c .oxlintrc.json $FILES && (npx oxfmt --check $FILES || (echo 'ERROR: oxfmt formatting check failed! Fix with: npx nx lint:diff-with-main twenty-server --configuration=fix' && false)))"
+        "command": "node ../../scripts/nx-lint.mjs --diff --type-aware --config .oxlintrc.json --pattern \"\\.(ts|tsx)$\" --fix-hint \"npx nx lint:diff-with-main twenty-server --configuration=fix\" -- src/ test/"
       },
       "configurations": {
         "fix": {
-          "command": "FILES=$(git diff --name-only --relative --diff-filter=d main...HEAD -- src/ test/ | grep -E '\\.(ts|tsx)$'); [ -z \"$FILES\" ] && echo 'No changed files.' || (npx oxlint --type-aware --fix -c .oxlintrc.json $FILES && npx oxfmt $FILES)"
+          "command": "node ../../scripts/nx-lint.mjs --diff --fix --type-aware --config .oxlintrc.json --pattern \"\\.(ts|tsx)$\" -- src/ test/"
         }
       }
     },
@@ -222,7 +239,7 @@
       "executor": "nx:run-commands",
       "options": {
         "cwd": "packages/twenty-server",
-        "command": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register ../../node_modules/.bin/jest --runInBand"
+        "command": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register ../../node_modules/jest/bin/jest.js --runInBand"
       }
     },
     "jest": {

@@ -372,4 +372,42 @@ describe('buildSpeedBuckets with limits configured', () => {
     ]);
     expect(buckets.map((bucket) => bucket.burst)).toEqual([50, 100]);
   });
+
+  it('drops non-positive defaults only when allowUnlimitedWhenNonPositive is true', () => {
+    expect(
+      buildBuckets({
+        authContext: applicationContext,
+        speedLimitDefaults: [
+          {
+            spenderType: 'application',
+            counterScope: 'crossWorkspace',
+            maxTokens: 0,
+            windowMs: 60_000,
+            isOverridable: false,
+            allowUnlimitedWhenNonPositive: true,
+          },
+        ],
+      }),
+    ).toEqual([]);
+
+    expect(
+      buildBuckets({
+        authContext: apiKeyContext,
+        speedLimitDefaults: [
+          {
+            spenderType: 'apiKey',
+            counterScope: 'perWorkspace',
+            maxTokens: 0,
+            windowMs: 60_000,
+            isOverridable: false,
+          },
+        ],
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        key: '{workspace-1}:speed:API:API_REQUEST:apiKey:-:60',
+        refillPerWindow: 0,
+      }),
+    ]);
+  });
 });

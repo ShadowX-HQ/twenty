@@ -79,7 +79,8 @@ const OUTREACH_STEP_IDS = {
 };
 
 const PRODUCT_LAUNCH_STEP_ID = '20202020-5e9a-4c11-8d3f-600000000100';
-const FOUNDER_DIGEST_STEP_ID = '20202020-5e9a-4c11-8d3f-600000000101';
+export const FOUNDER_DIGEST_STEP_ID = '20202020-5e9a-4c11-8d3f-600000000101';
+export const FOUNDER_DIGEST_SENT_AT = '2026-06-18T15:00:00.000Z';
 
 const IMMEDIATE_DELAY = { mode: 'IMMEDIATE' } as const;
 
@@ -352,7 +353,7 @@ export const getMessageCampaignDataSeeds = (
       listId: MESSAGE_LIST_DATA_SEED_IDS.FOUNDERS,
       unsubscribeTopicId: unsubscribeTopicIds['unsubscribe-topic-newsletter'],
       status: MessageCampaignStatus.COMPLETED,
-      sentAt: '2026-06-18T15:00:00.000Z',
+      sentAt: FOUNDER_DIGEST_SENT_AT,
       sentCount: FOUNDER_DIGEST_SENT_COUNT,
       deliveredCount: FOUNDER_DIGEST_SENT_COUNT - FOUNDER_DIGEST_BOUNCED_COUNT,
       failedCount: FOUNDER_DIGEST_FAILED_COUNT,

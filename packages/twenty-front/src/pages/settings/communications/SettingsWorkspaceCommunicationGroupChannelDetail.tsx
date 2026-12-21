@@ -8,6 +8,7 @@ import { useToast } from 'twenty-ui/components/feedback';
 import { Section } from 'twenty-ui/components/layout';
 import { IconMail, IconPlug, IconTrash } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
+import { Text } from 'twenty-ui/primitives/typography';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { SettingsAccountsMessageChannelDetails } from '@/settings/accounts/components/SettingsAccountsMessageChannelDetails';
@@ -20,6 +21,7 @@ import { SettingsSkeletonLoader } from '@/settings/components/SettingsSkeletonLo
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SettingsTabBar } from '@/settings/components/layout/SettingsTabBar';
 import { useSettingsActiveTabId } from '@/settings/components/layout/useSettingsActiveTabId';
+import { useEmailingLinkDomains } from '@/settings/workspace/hooks/useEmailingLinkDomains';
 import {
   buildWorkspaceConnectionParametersPayload,
   createInitialWorkspaceSmtpImapFormState,
@@ -53,6 +55,7 @@ export const SettingsWorkspaceCommunicationGroupChannelDetail = () => {
   const navigateSettings = useNavigateSettings();
   const { messageChannelId } = useParams<{ messageChannelId: string }>();
   const { channels, loading } = useMyMessageChannels();
+  const { linkDomains } = useEmailingLinkDomains();
   const { openDialog } = useDialog();
   const { enqueueToast } = useToast();
   const { deleteEmailGroupChannel, loading: deleting } =
@@ -251,6 +254,27 @@ export const SettingsWorkspaceCommunicationGroupChannelDetail = () => {
                 disabled
                 fullWidth
               />
+              {(() => {
+                const emailDomain = sourceHandle.split('@')[1]?.toLowerCase();
+                const linkDomain = linkDomains.find(
+                  (item) => item.domain === emailDomain,
+                );
+
+                if (!isDefined(linkDomain)) {
+                  return null;
+                }
+
+                return (
+                  <Text size="sm" color="tertiary">
+                    {t`Link domain`}: {linkDomain.linkHostname} ·{' '}
+                    {linkDomain.status === 'ACTIVE'
+                      ? t`Active`
+                      : linkDomain.status === 'FAILED'
+                        ? t`Failed`
+                        : t`Pending`}
+                  </Text>
+                );
+              })()}
             </Section.Root>
 
             <Section.Root>

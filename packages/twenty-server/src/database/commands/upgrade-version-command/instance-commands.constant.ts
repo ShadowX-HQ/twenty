@@ -403,6 +403,7 @@ import { AddNumberPageLayoutFilterTypeFastInstanceCommand } from 'src/database/c
 import { AddTextPageLayoutFilterTypeFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-73/2-73-instance-command-fast-1797354464685-add-text-page-layout-filter-type';
 import { AddBooleanPageLayoutFilterTypeFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-73/2-73-instance-command-fast-1797356699456-add-boolean-page-layout-filter-type';
 import { DefaultWorkspaceRotationOptOutFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-73/2-73-instance-command-fast-1797369737701-default-workspace-rotation-opt-out';
+import { AllowChannelInMultipleRotationGroupsFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-74/2-74-instance-command-fast-1797879068695-allow-channel-in-multiple-rotation-groups';
 
 export const INSTANCE_COMMANDS = [
   AddViewFieldGroupIdIndexOnViewFieldFastInstanceCommand,
@@ -808,4 +809,5 @@ export const INSTANCE_COMMANDS = [
   AddTextPageLayoutFilterTypeFastInstanceCommand,
   AddBooleanPageLayoutFilterTypeFastInstanceCommand,
   DefaultWorkspaceRotationOptOutFastInstanceCommand,
+  AllowChannelInMultipleRotationGroupsFastInstanceCommand,
 ];

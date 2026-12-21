@@ -136,7 +136,9 @@ export const SettingsWorkspaceLinkDomainsSection = () => {
       enqueueToast({
         status: 'error',
         children:
-          error instanceof Error ? error.message : t`Could not save link domain`,
+          error instanceof Error
+            ? error.message
+            : t`Could not save link domain`,
       });
     }
   };
@@ -259,7 +261,10 @@ export const SettingsWorkspaceLinkDomainsSection = () => {
                   {t`CNAME`}
                 </Text>
                 <Text size="sm">
-                  {getRecordName(hostnameDraft || selectedDomain.linkHostname, selectedDomain.domain)}{' '}
+                  {getRecordName(
+                    hostnameDraft || selectedDomain.linkHostname,
+                    selectedDomain.domain,
+                  )}{' '}
                   → {selectedDomain.dnsTargetHost}
                 </Text>
                 <Button

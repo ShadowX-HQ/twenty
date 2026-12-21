@@ -151,14 +151,19 @@ export const buildCampaignActivity = ({
       });
     }
 
-    // A failed enrollment is already described by the step that failed.
-    if (isDefined(enrollment.completedAt) && status !== 'FAILED') {
+    // Failed enrollments are described by the step that failed; completed ones
+    // duplicate the final step and drown out actionable events.
+    if (
+      isDefined(enrollment.completedAt) &&
+      status !== 'FAILED' &&
+      status !== 'COMPLETED'
+    ) {
       addActivity({
         id: `${enrollment.id}:${status}`,
         personId,
-        type: status === 'COMPLETED' ? 'FINISHED' : 'EXITED',
+        type: 'EXITED',
         occurredAt: enrollment.completedAt,
-        detail: status === 'COMPLETED' ? null : status,
+        detail: status,
       });
     }
   }

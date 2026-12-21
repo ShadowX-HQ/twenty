@@ -106,6 +106,23 @@ describe('buildCampaignActivity', () => {
     ]);
   });
 
+  it('omits finished rows for completed enrollments', () => {
+    const activity = buildCampaignActivity({
+      sequence,
+      enrollments: [
+        {
+          ...enrollment,
+          status: 'COMPLETED',
+          completedAt: at(9),
+        },
+      ],
+      deliveries: [],
+      limit: 10,
+    });
+
+    expect(activity.some(({ type }) => type === 'FINISHED')).toBe(false);
+  });
+
   it('includes the outcome reason on bounced deliveries', () => {
     const activity = buildCampaignActivity({
       sequence,

@@ -199,12 +199,22 @@ export class CampaignSequenceExecutionService {
         const step = stepById.get(currentStepId);
 
         if (!isDefined(step)) {
+          const lastFinishedAt =
+            stepHistory[stepHistory.length - 1]?.finishedAt;
+          const completedAt = isDefined(lastFinishedAt)
+            ? new Date(lastFinishedAt)
+            : undefined;
+
           await this.completeEnrollment({
             workspaceId: data.workspaceId,
             enrollment,
             campaignId: campaign.id,
             context,
             stepHistory,
+            completedAt:
+              isDefined(completedAt) && !Number.isNaN(completedAt.getTime())
+                ? completedAt
+                : undefined,
           });
 
           return;
@@ -1000,12 +1010,14 @@ export class CampaignSequenceExecutionService {
     campaignId,
     context,
     stepHistory,
+    completedAt,
   }: {
     workspaceId: string;
     enrollment: CampaignEnrollmentWorkspaceEntity;
     campaignId: string;
     context: CampaignEnrollmentContext;
     stepHistory: CampaignEnrollmentStepHistoryEntry[];
+    completedAt?: Date;
   }): Promise<void> {
     await this.enrollmentStateService.finish({
       enrollmentId: enrollment.id,
@@ -1014,6 +1026,7 @@ export class CampaignSequenceExecutionService {
         currentStepId: null,
         context,
         stepHistory,
+        ...(isDefined(completedAt) ? { completedAt } : {}),
       },
     });
 

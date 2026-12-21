@@ -2,15 +2,19 @@ import { Injectable } from '@nestjs/common';
 
 import {
   type CampaignActivityEvent,
+  type CampaignActivityType,
   type CampaignOverview,
   type CampaignSequenceDefinition,
   type CampaignStep,
 } from 'twenty-shared/types';
 import { getCampaignStepOutgoingStepIds, isDefined } from 'twenty-shared/utils';
+import { In, IsNull, Not, type FindOptionsWhere } from 'typeorm';
 
 import { CAMPAIGN_DELIVERY_STATE } from 'src/engine/core-modules/emailing-domain/constants/campaign-delivery-state.constant';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
+import { getWorkspaceSchemaName } from 'src/engine/workspace-datasource/utils/get-workspace-schema-name.util';
+import { escapeIdentifier } from 'src/engine/workspace-manager/workspace-migration/utils/remove-sql-injection.util';
 import { NON_TERMINAL_CAMPAIGN_ENROLLMENT_STATUSES } from 'src/modules/emailing/sequence/constants/campaign-sequence.constants';
 import { CampaignSequenceLifecycleService } from 'src/modules/emailing/sequence/services/campaign-sequence-lifecycle.service';
 import { buildCampaignActivity } from 'src/modules/emailing/sequence/utils/build-campaign-activity.util';
@@ -19,8 +23,34 @@ import { CampaignEnrollmentWorkspaceEntity } from 'src/modules/emailing/standard
 import { MessageCampaignWorkspaceEntity } from 'src/modules/emailing/standard-objects/message-campaign.workspace-entity';
 import { getCampaignDeliveryTableName } from 'src/modules/emailing/utils/get-campaign-delivery-table-name.util';
 import { getCampaignEnrollmentTableName } from 'src/modules/emailing/utils/get-campaign-enrollment-table-name.util';
+import { PersonWorkspaceEntity } from 'src/modules/person/standard-objects/person.workspace-entity';
 
-const ACTIVITY_LIMIT = 100;
+const DEFAULT_ACTIVITY_LIMIT = 100;
+const MAX_ACTIVITY_LIMIT = 200;
+const ACTIVITY_FETCH_CAP = 5000;
+
+const DELIVERY_ONLY_ACTIVITY_TYPES = new Set<CampaignActivityType>([
+  'SENT',
+  'OPENED',
+  'CLICKED',
+  'CONNECTION_ACCEPTED',
+  'BOUNCED',
+  'FAILED',
+  'SKIPPED',
+]);
+
+const PROBLEM_ACTIVITY_TYPES = new Set<CampaignActivityType>([
+  'BOUNCED',
+  'FAILED',
+  'SKIPPED',
+]);
+
+const ENGAGEMENT_ACTIVITY_TYPES = new Set<CampaignActivityType>([
+  'OPENED',
+  'CLICKED',
+  'REPLIED',
+  'CONNECTION_ACCEPTED',
+]);
 
 type CampaignEnrollmentAggregateRow = {
   enrolledCount: string;
@@ -176,40 +206,146 @@ export class CampaignSequenceReportService {
   async getActivity({
     workspaceId,
     campaignId,
+    types,
+    stepId,
+    search,
+    limit = DEFAULT_ACTIVITY_LIMIT,
+    offset = 0,
   }: {
     workspaceId: string;
     campaignId: string;
+    types?: CampaignActivityType[];
+    stepId?: string;
+    search?: string;
+    limit?: number;
+    offset?: number;
   }): Promise<
     (Omit<CampaignActivityEvent, 'occurredAt'> & { occurredAt: Date })[]
   > {
+    const safeLimit = Math.min(Math.max(limit, 1), MAX_ACTIVITY_LIMIT);
+    const safeOffset = Math.max(offset, 0);
+    const normalizedSearch = search?.trim() ?? '';
+    const hasTypeFilter = isDefined(types) && types.length > 0;
+    const isDeliveryOnlyFilter =
+      hasTypeFilter &&
+      types.every((type) => DELIVERY_ONLY_ACTIVITY_TYPES.has(type));
+    const isProblemFilter =
+      hasTypeFilter && types.every((type) => PROBLEM_ACTIVITY_TYPES.has(type));
+    const isEngagementFilter =
+      hasTypeFilter &&
+      types.every((type) => ENGAGEMENT_ACTIVITY_TYPES.has(type));
+
     return this.workspaceOrmManager.executeInWorkspaceContext(async () => {
-      const latestOfCampaign = {
-        where: { campaignId },
-        order: { updatedAt: 'DESC' as const },
-        take: ACTIVITY_LIMIT,
-      };
+      let matchedPersonIds: string[] | null = null;
+
+      if (normalizedSearch.length > 0) {
+        const personTable = `${escapeIdentifier(getWorkspaceSchemaName(workspaceId))}.${escapeIdentifier('person')}`;
+        const enrollmentTable = getCampaignEnrollmentTableName(workspaceId);
+        const searchPattern = `%${normalizedSearch}%`;
+        const personRows = await this.workspaceOrmManager
+          .getRepositoryWithoutPermissionChecks(PersonWorkspaceEntity, {
+            shouldSkipEventEmission: true,
+          })
+          .executeRaw<{ id: string }>(
+            `SELECT p."id"
+             FROM ${personTable} p
+             WHERE p."deletedAt" IS NULL
+               AND EXISTS (
+                 SELECT 1 FROM ${enrollmentTable} e
+                 WHERE e."campaignId" = :campaignId
+                   AND e."deletedAt" IS NULL
+                   AND e."personId" = p."id"
+               )
+               AND (
+                 p."nameFirstName" ILIKE :searchPattern
+                 OR p."nameLastName" ILIKE :searchPattern
+                 OR (COALESCE(p."nameFirstName", '') || ' ' || COALESCE(p."nameLastName", '')) ILIKE :searchPattern
+                 OR p."emailsPrimaryEmail" ILIKE :searchPattern
+               )
+             LIMIT 500`,
+            { campaignId, searchPattern },
+          );
+
+        matchedPersonIds = personRows.map(({ id }) => id);
+
+        if (matchedPersonIds.length === 0) {
+          return [];
+        }
+      }
+
+      const baseDeliveryWhere: FindOptionsWhere<CampaignDeliveryWorkspaceEntity> =
+        {
+          campaignId,
+          ...(isDefined(stepId) ? { stepId } : {}),
+          ...(isDefined(matchedPersonIds)
+            ? { personId: In(matchedPersonIds) }
+            : {}),
+        };
+
+      const deliveryWhere:
+        | FindOptionsWhere<CampaignDeliveryWorkspaceEntity>
+        | FindOptionsWhere<CampaignDeliveryWorkspaceEntity>[] = isProblemFilter
+        ? [
+            {
+              ...baseDeliveryWhere,
+              state: In([
+                CAMPAIGN_DELIVERY_STATE.FAILED,
+                CAMPAIGN_DELIVERY_STATE.SKIPPED,
+              ]),
+            },
+            { ...baseDeliveryWhere, bouncedAt: Not(IsNull()) },
+          ]
+        : isEngagementFilter
+          ? [
+              { ...baseDeliveryWhere, openedAt: Not(IsNull()) },
+              { ...baseDeliveryWhere, clickedAt: Not(IsNull()) },
+              { ...baseDeliveryWhere, repliedAt: Not(IsNull()) },
+              { ...baseDeliveryWhere, acceptedAt: Not(IsNull()) },
+            ]
+          : baseDeliveryWhere;
+
+      const enrollmentWhere: FindOptionsWhere<CampaignEnrollmentWorkspaceEntity> =
+        {
+          campaignId,
+          ...(isDefined(matchedPersonIds)
+            ? { personId: In(matchedPersonIds) }
+            : {}),
+        };
 
       const [sequence, enrollments, deliveries] = await Promise.all([
         this.findSequence(workspaceId, campaignId),
-        this.workspaceOrmManager
-          .getRepositoryWithoutPermissionChecks(
-            CampaignEnrollmentWorkspaceEntity,
-            { shouldSkipEventEmission: true },
-          )
-          .find(latestOfCampaign),
+        isDeliveryOnlyFilter
+          ? Promise.resolve([])
+          : this.workspaceOrmManager
+              .getRepositoryWithoutPermissionChecks(
+                CampaignEnrollmentWorkspaceEntity,
+                { shouldSkipEventEmission: true },
+              )
+              .find({
+                where: enrollmentWhere,
+                order: { updatedAt: 'DESC' as const },
+                take: ACTIVITY_FETCH_CAP,
+              }),
         this.workspaceOrmManager
           .getRepositoryWithoutPermissionChecks(
             CampaignDeliveryWorkspaceEntity,
             { shouldSkipEventEmission: true },
           )
-          .find(latestOfCampaign),
+          .find({
+            where: deliveryWhere,
+            order: { updatedAt: 'DESC' as const },
+            take: ACTIVITY_FETCH_CAP,
+          }),
       ]);
 
       return buildCampaignActivity({
         sequence,
         enrollments,
         deliveries,
-        limit: ACTIVITY_LIMIT,
+        types,
+        stepId,
+        offset: safeOffset,
+        limit: safeLimit,
       });
     }, buildSystemAuthContext(workspaceId));
   }

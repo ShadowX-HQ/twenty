@@ -1,6 +1,7 @@
 import { UseFilters, UseGuards, UsePipes } from '@nestjs/common';
 import { Args, Int, Mutation, Query } from '@nestjs/graphql';
 
+import { type CampaignActivityType } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 
 import { MetadataResolver } from 'src/engine/api/graphql/graphql-config/decorators/metadata-resolver.decorator';
@@ -220,10 +221,21 @@ export class CampaignSequenceResolver {
   async messageCampaignActivity(
     @Args('campaignId', { type: () => UUIDScalarType }) campaignId: string,
     @AuthWorkspace() currentWorkspace: WorkspaceEntity,
+    @Args('types', { type: () => [String], nullable: true })
+    types?: CampaignActivityType[],
+    @Args('stepId', { type: () => String, nullable: true }) stepId?: string,
+    @Args('search', { type: () => String, nullable: true }) search?: string,
+    @Args('limit', { type: () => Int, nullable: true }) limit?: number,
+    @Args('offset', { type: () => Int, nullable: true }) offset?: number,
   ): Promise<CampaignActivityEventDTO[]> {
     return this.reportService.getActivity({
       workspaceId: currentWorkspace.id,
       campaignId,
+      types,
+      stepId,
+      search,
+      limit,
+      offset,
     });
   }
 

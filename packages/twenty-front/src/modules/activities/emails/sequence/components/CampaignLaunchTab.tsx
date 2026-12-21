@@ -61,6 +61,11 @@ const StyledDateInput = styled.div`
   width: 100%;
 `;
 
+const StyledHelperText = styled.span`
+  color: ${themeCssVariables.font.color.tertiary};
+  font-size: ${themeCssVariables.font.size.sm};
+`;
+
 const StyledValue = styled.span`
   color: ${themeCssVariables.font.color.tertiary};
   font-weight: ${themeCssVariables.font.weight.regular};
@@ -185,7 +190,7 @@ export const CampaignLaunchTab = ({
     },
     {
       Icon: IconPlayerStop,
-      label: t`Stop on`,
+      label: t`Exit contact on`,
       value: stopRules,
       onClick: openSettings,
     },
@@ -227,6 +232,9 @@ export const CampaignLaunchTab = ({
             />
           ))}
         </Card.Root>
+        <StyledHelperText>
+          {t`Exit contact on stops the sequence for that contact only; the campaign keeps running.`}
+        </StyledHelperText>
       </Section.Root>
 
       {(isDraft || isScheduled || isRunning) && (

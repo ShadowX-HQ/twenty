@@ -74,24 +74,41 @@ export const CampaignOverviewTab = ({ campaign }: CampaignOverviewTabProps) => {
           value: formatNumber(overview.inProgressCount),
         },
         { title: t`Completed`, value: formatNumber(overview.completedCount) },
+        { title: t`Delivered`, value: formatNumber(overview.deliveredCount) },
+        { title: t`Bounced`, value: formatNumber(overview.bouncedCount) },
+        { title: t`Failed`, value: formatNumber(overview.failedCount) },
         {
           title: t`Reply rate`,
           ...formatRate(overview.repliedCount, overview.enrolledCount),
         },
-        {
-          title: t`Open rate`,
-          ...formatRate(
-            emailSteps.reduce((total, step) => total + step.openedCount, 0),
-            emailSentCount,
-          ),
-        },
-        {
-          title: t`Click rate`,
-          ...formatRate(
-            emailSteps.reduce((total, step) => total + step.clickedCount, 0),
-            emailSentCount,
-          ),
-        },
+        ...(overview.hasOpenTracking
+          ? [
+              {
+                title: t`Open rate`,
+                ...formatRate(
+                  emailSteps.reduce(
+                    (total, step) => total + step.openedCount,
+                    0,
+                  ),
+                  emailSentCount,
+                ),
+              },
+            ]
+          : []),
+        ...(overview.hasClickTracking
+          ? [
+              {
+                title: t`Click rate`,
+                ...formatRate(
+                  emailSteps.reduce(
+                    (total, step) => total + step.clickedCount,
+                    0,
+                  ),
+                  emailSentCount,
+                ),
+              },
+            ]
+          : []),
       ]
     : [];
 

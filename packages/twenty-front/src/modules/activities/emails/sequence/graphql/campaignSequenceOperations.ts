@@ -113,8 +113,13 @@ export const GET_MESSAGE_CAMPAIGN_OVERVIEW = gql`
       enrolledCount
       inProgressCount
       completedCount
+      deliveredCount
+      bouncedCount
+      failedCount
       repliedCount
       heldForCreditsCount
+      hasOpenTracking
+      hasClickTracking
       steps {
         stepId
         name

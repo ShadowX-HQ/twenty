@@ -5,6 +5,7 @@ import { CampaignSequenceReportService } from 'src/modules/emailing/sequence/ser
 import { CampaignDeliveryWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-delivery.workspace-entity';
 import { CampaignEnrollmentWorkspaceEntity } from 'src/modules/emailing/standard-objects/campaign-enrollment.workspace-entity';
 import { MessageCampaignWorkspaceEntity } from 'src/modules/emailing/standard-objects/message-campaign.workspace-entity';
+import { PersonWorkspaceEntity } from 'src/modules/person/standard-objects/person.workspace-entity';
 
 const WORKSPACE_ID = '20202020-0000-0000-0000-000000000001';
 const CAMPAIGN_ID = '20202020-0000-0000-0000-000000000002';
@@ -195,5 +196,88 @@ describe('CampaignSequenceReportService.getOverview', () => {
       hasClickTracking: false,
       steps: [],
     });
+  });
+});
+
+describe('CampaignSequenceReportService.getActivity', () => {
+  it('queries enrollments and includes rejectedAt and renderingFailedAt for problems filter', async () => {
+    const findEnrollments = jest.fn().mockResolvedValue([]);
+    const findDeliveries = jest.fn().mockResolvedValue([]);
+    const workspaceOrmManager = {
+      executeInWorkspaceContext: jest.fn((callback: () => unknown) =>
+        callback(),
+      ),
+      getRepositoryWithoutPermissionChecks: jest.fn((entity: unknown) => {
+        if (entity === CampaignEnrollmentWorkspaceEntity) {
+          return { find: findEnrollments };
+        }
+        if (entity === CampaignDeliveryWorkspaceEntity) {
+          return { find: findDeliveries };
+        }
+        if (entity === MessageCampaignWorkspaceEntity) {
+          return { findOneBy: jest.fn().mockResolvedValue(null) };
+        }
+        throw new Error('Unexpected entity');
+      }),
+    };
+    const lifecycleService = {
+      resolveLiveSequence: jest.fn().mockResolvedValue(null),
+    };
+
+    const service = new CampaignSequenceReportService(
+      workspaceOrmManager as never,
+      lifecycleService as never,
+    );
+
+    await service.getActivity({
+      workspaceId: WORKSPACE_ID,
+      campaignId: CAMPAIGN_ID,
+      types: ['BOUNCED', 'FAILED', 'SKIPPED'],
+    });
+
+    expect(findEnrollments).toHaveBeenCalledTimes(1);
+    const deliveryWhere = findDeliveries.mock.calls[0][0].where;
+
+    expect(deliveryWhere).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ rejectedAt: expect.anything() }),
+        expect.objectContaining({ renderingFailedAt: expect.anything() }),
+      ]),
+    );
+  });
+
+  it('escapes ILIKE wildcards and orders matched persons deterministically', async () => {
+    const executePersonRaw = jest.fn().mockResolvedValue([]);
+    const workspaceOrmManager = {
+      executeInWorkspaceContext: jest.fn((callback: () => unknown) =>
+        callback(),
+      ),
+      getRepositoryWithoutPermissionChecks: jest.fn((entity: unknown) => {
+        if (entity === PersonWorkspaceEntity) {
+          return { executeRaw: executePersonRaw };
+        }
+        throw new Error('Unexpected entity');
+      }),
+    };
+    const lifecycleService = {
+      resolveLiveSequence: jest.fn().mockResolvedValue(null),
+    };
+
+    const service = new CampaignSequenceReportService(
+      workspaceOrmManager as never,
+      lifecycleService as never,
+    );
+
+    await service.getActivity({
+      workspaceId: WORKSPACE_ID,
+      campaignId: CAMPAIGN_ID,
+      search: '100%_a\\b',
+    });
+
+    const [sql, params] = executePersonRaw.mock.calls[0];
+
+    expect(params.searchPattern).toBe('%100\\%\\_a\\\\b%');
+    expect(sql.match(/ESCAPE '\\'/g)).toHaveLength(4);
+    expect(sql).toContain('ORDER BY p."id" ASC');
   });
 });

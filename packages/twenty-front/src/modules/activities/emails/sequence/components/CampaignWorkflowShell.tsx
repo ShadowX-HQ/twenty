@@ -146,7 +146,10 @@ export const CampaignWorkflowShell = ({
 
       <StyledTabContent>
         {activeTabId === CAMPAIGN_TAB_IDS.ACTIVITY && (
-          <CampaignActivityTab key={campaign.status} campaign={campaign} />
+          <CampaignActivityTab
+            key={`${campaign.id}:${campaign.status}`}
+            campaign={campaign}
+          />
         )}
         {activeTabId === CAMPAIGN_TAB_IDS.LAUNCH && (
           <CampaignLaunchTab

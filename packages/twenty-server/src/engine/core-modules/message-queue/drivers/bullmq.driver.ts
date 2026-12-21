@@ -635,6 +635,15 @@ export class BullMQDriver
         this.lastConcurrencyThrottleLogAtByKey.get(logKey) ?? 0;
 
       if (now - lastLoggedAt >= 60_000) {
+        if (this.lastConcurrencyThrottleLogAtByKey.size > 1_000) {
+          for (const [key, loggedAt] of this
+            .lastConcurrencyThrottleLogAtByKey) {
+            if (now - loggedAt >= 60_000) {
+              this.lastConcurrencyThrottleLogAtByKey.delete(key);
+            }
+          }
+        }
+
         this.lastConcurrencyThrottleLogAtByKey.set(logKey, now);
         this.logger.warn(
           `Deferring job on queue ${queueName} for ${concurrencyGroupKey}: reached LOGIC_FUNCTION_MAX_RUNNING_JOBS_PER_APPLICATION=${maxRunning}`,

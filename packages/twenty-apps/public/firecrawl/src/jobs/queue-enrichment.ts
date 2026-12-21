@@ -6,7 +6,7 @@ const MAX_COMPANIES_MARKED_QUEUED = 50;
 
 export const queueCompanyEnrichment = async (
   companyIds: string[],
-  options: { isAutomatic?: boolean; delayMs?: number } = {},
+  options: { delayMs?: number } = {},
 ): Promise<number> => {
   const uniqueCompanyIds = [...new Set(companyIds)];
 

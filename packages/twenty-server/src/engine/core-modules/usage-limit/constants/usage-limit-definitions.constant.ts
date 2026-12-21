@@ -64,6 +64,7 @@ export const USAGE_LIMIT_DEFINITIONS = {
           limitValueConfigVariable: 'APPLICATION_API_RATE_LIMITING_LIMIT',
           counterScope: 'crossWorkspace',
           isOverridable: false,
+          allowUnlimitedWhenNonPositive: true,
         },
       ],
     },

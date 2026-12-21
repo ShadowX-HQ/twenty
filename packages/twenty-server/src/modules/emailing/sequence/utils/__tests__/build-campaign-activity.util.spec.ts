@@ -171,6 +171,50 @@ describe('buildCampaignActivity', () => {
     ]);
   });
 
+  it('emits FAILED for rejectedAt or renderingFailedAt when state is not FAILED without duplicating FAILED deliveries', () => {
+    const activity = buildCampaignActivity({
+      sequence,
+      enrollments: [],
+      deliveries: [
+        {
+          ...delivery,
+          id: 'delivery-rejected',
+          state: 'SENT',
+          sentAt: null,
+          openedAt: null,
+          rejectedAt: at(7),
+          outcomeReason: 'Recipient suppressed',
+        } as CampaignDeliveryWorkspaceEntity,
+        {
+          ...delivery,
+          id: 'delivery-render-failed',
+          state: 'QUEUED',
+          sentAt: null,
+          openedAt: null,
+          renderingFailedAt: at(8),
+          failureReason: 'TEMPORARY_ERROR',
+        } as CampaignDeliveryWorkspaceEntity,
+        {
+          ...delivery,
+          id: 'delivery-already-failed',
+          state: 'FAILED',
+          sentAt: null,
+          openedAt: null,
+          rejectedAt: at(9),
+          outcomeReason: 'Hard rejected',
+          updatedAt: at(9),
+        } as CampaignDeliveryWorkspaceEntity,
+      ],
+      limit: 10,
+    });
+
+    expect(activity.map(({ id, type, detail }) => [id, type, detail])).toEqual([
+      ['delivery-already-failed:FAILED', 'FAILED', 'Hard rejected'],
+      ['delivery-render-failed:FAILED', 'FAILED', 'TEMPORARY_ERROR'],
+      ['delivery-rejected:FAILED', 'FAILED', 'Recipient suppressed'],
+    ]);
+  });
+
   it('deduplicates EXITED rows when delivery already recorded the reply or bounce', () => {
     const activity = buildCampaignActivity({
       sequence,

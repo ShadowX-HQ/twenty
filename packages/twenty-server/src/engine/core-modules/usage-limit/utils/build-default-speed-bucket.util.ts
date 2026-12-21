@@ -22,7 +22,10 @@ export const buildDefaultSpeedBucket = ({
   resourceType: UsageResourceType;
   operationType: UsageOperationType;
 }): SpeedBucketRequest | null => {
-  if (speedLimitDefault.maxTokens <= 0) {
+  if (
+    speedLimitDefault.allowUnlimitedWhenNonPositive === true &&
+    speedLimitDefault.maxTokens <= 0
+  ) {
     return null;
   }
 

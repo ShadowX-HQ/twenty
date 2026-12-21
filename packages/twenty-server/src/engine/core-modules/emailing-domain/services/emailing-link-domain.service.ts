@@ -9,7 +9,7 @@ import { promises as dns } from 'node:dns';
 
 import { isNonEmptyString } from '@sniptt/guards';
 import { getDomainFromEmail, isDefined } from 'twenty-shared/utils';
-import { IsNull, Not, Repository } from 'typeorm';
+import { In, Not, Repository } from 'typeorm';
 
 import { RECIPIENT_LINKS_HOSTNAME_PREFIX } from 'src/engine/core-modules/emailing-domain/constants/recipient-links-hostname-prefix.constant';
 import {
@@ -131,6 +131,17 @@ export class EmailingLinkDomainService {
       );
     }
 
+    const mailboxCount = await this.countMailboxesForDomain(
+      workspaceId,
+      normalizedDomain,
+    );
+
+    if (!isDefined(existing) && mailboxCount === 0) {
+      throw new BadRequestException(
+        `No connected mailbox uses domain ${normalizedDomain}`,
+      );
+    }
+
     const hostnameChanged =
       !isDefined(existing) ||
       normalizeHost(existing.unsubscribeHostname ?? '') !==
@@ -154,11 +165,6 @@ export class EmailingLinkDomainService {
             unsubscribeHostnameStatus: UnsubscribeHostnameStatus.PENDING,
           }),
         );
-
-    const mailboxCount = await this.countMailboxesForDomain(
-      workspaceId,
-      normalizedDomain,
-    );
 
     return this.toDto({
       domain: normalizedDomain,
@@ -194,6 +200,17 @@ export class EmailingLinkDomainService {
       );
     }
 
+    const mailboxCount = await this.countMailboxesForDomain(
+      workspaceId,
+      normalizedDomain,
+    );
+
+    if (!isDefined(row) && mailboxCount === 0) {
+      throw new BadRequestException(
+        `No connected mailbox uses domain ${normalizedDomain}`,
+      );
+    }
+
     const linkHostname = normalizeHost(
       row?.unsubscribeHostname ??
         `${RECIPIENT_LINKS_HOSTNAME_PREFIX}.${normalizedDomain}`,
@@ -223,11 +240,6 @@ export class EmailingLinkDomainService {
         : UnsubscribeHostnameStatus.FAILED,
       verifiedAt: check.isVerified ? new Date() : null,
     });
-
-    const mailboxCount = await this.countMailboxesForDomain(
-      workspaceId,
-      normalizedDomain,
-    );
 
     return {
       linkDomain: this.toDto({
@@ -280,7 +292,10 @@ export class EmailingLinkDomainService {
     return this.emailingDomainRepository.exists({
       where: {
         unsubscribeHostname: normalized,
-        unsubscribeHostnameStatus: Not(IsNull()),
+        unsubscribeHostnameStatus: In([
+          UnsubscribeHostnameStatus.PENDING,
+          UnsubscribeHostnameStatus.ACTIVE,
+        ]),
       },
     });
   }

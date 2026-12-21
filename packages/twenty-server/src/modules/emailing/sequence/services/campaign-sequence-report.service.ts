@@ -35,8 +35,6 @@ const DELIVERY_ONLY_ACTIVITY_TYPES = new Set<CampaignActivityType>([
   'CLICKED',
   'CONNECTION_ACCEPTED',
   'BOUNCED',
-  'FAILED',
-  'SKIPPED',
 ]);
 
 const PROBLEM_ACTIVITY_TYPES = new Set<CampaignActivityType>([
@@ -241,7 +239,8 @@ export class CampaignSequenceReportService {
       if (normalizedSearch.length > 0) {
         const personTable = `${escapeIdentifier(getWorkspaceSchemaName(workspaceId))}.${escapeIdentifier('person')}`;
         const enrollmentTable = getCampaignEnrollmentTableName(workspaceId);
-        const searchPattern = `%${normalizedSearch}%`;
+        const escapedSearch = normalizedSearch.replace(/[\\%_]/g, '\\$&');
+        const searchPattern = `%${escapedSearch}%`;
         const personRows = await this.workspaceOrmManager
           .getRepositoryWithoutPermissionChecks(PersonWorkspaceEntity, {
             shouldSkipEventEmission: true,
@@ -257,11 +256,12 @@ export class CampaignSequenceReportService {
                    AND e."personId" = p."id"
                )
                AND (
-                 p."nameFirstName" ILIKE :searchPattern
-                 OR p."nameLastName" ILIKE :searchPattern
-                 OR (COALESCE(p."nameFirstName", '') || ' ' || COALESCE(p."nameLastName", '')) ILIKE :searchPattern
-                 OR p."emailsPrimaryEmail" ILIKE :searchPattern
+                 p."nameFirstName" ILIKE :searchPattern ESCAPE '\\'
+                 OR p."nameLastName" ILIKE :searchPattern ESCAPE '\\'
+                 OR (COALESCE(p."nameFirstName", '') || ' ' || COALESCE(p."nameLastName", '')) ILIKE :searchPattern ESCAPE '\\'
+                 OR p."emailsPrimaryEmail" ILIKE :searchPattern ESCAPE '\\'
                )
+             ORDER BY p."id" ASC
              LIMIT 500`,
             { campaignId, searchPattern },
           );
@@ -294,6 +294,8 @@ export class CampaignSequenceReportService {
               ]),
             },
             { ...baseDeliveryWhere, bouncedAt: Not(IsNull()) },
+            { ...baseDeliveryWhere, rejectedAt: Not(IsNull()) },
+            { ...baseDeliveryWhere, renderingFailedAt: Not(IsNull()) },
           ]
         : isEngagementFilter
           ? [

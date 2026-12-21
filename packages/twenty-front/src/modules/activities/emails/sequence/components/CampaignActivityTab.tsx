@@ -1,14 +1,19 @@
 import { useQuery } from '@apollo/client/react';
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { QUERY_MAX_RECORDS } from 'twenty-shared/constants';
 import {
   type CampaignActivityEvent,
   type CampaignActivityType,
   MessageCampaignStatus,
   StandardObjectNameSingular,
 } from 'twenty-shared/types';
-import { capitalize, isDefined } from 'twenty-shared/utils';
+import {
+  canAccessThroughAllRecordsOrRlsPermission,
+  capitalize,
+  isDefined,
+} from 'twenty-shared/utils';
 import { SegmentedControl } from 'twenty-ui/components/input';
 import { IconSearch } from 'twenty-ui/icon';
 import { Tag, type TagColor } from 'twenty-ui/primitives/data-display';
@@ -24,8 +29,15 @@ import {
   CoreObjectTableRow,
 } from '@/object-core/components/CoreObjectTableRow';
 import { handleCoreObjectTableRowKeyDown } from '@/object-core/utils/handleCoreObjectTableRowKeyDown';
+import { useApolloCoreClient } from '@/object-metadata/hooks/useApolloCoreClient';
+import { useObjectMetadataItem } from '@/object-metadata/hooks/useObjectMetadataItem';
+import { getRecordsFromRecordConnection } from '@/object-record/cache/utils/getRecordsFromRecordConnection';
 import { RecordChip } from '@/object-record/components/RecordChip';
+import { type RecordGqlOperationFindManyResult } from '@/object-record/graphql/types/RecordGqlOperationFindManyResult';
 import { useFindManyRecords } from '@/object-record/hooks/useFindManyRecords';
+import { useFindManyRecordsQuery } from '@/object-record/hooks/useFindManyRecordsQuery';
+import { useObjectPermissionsForObject } from '@/object-record/hooks/useObjectPermissionsForObject';
+import { type ObjectRecord } from '@/object-record/types/ObjectRecord';
 import { FieldDateDisplayFormat } from '@/object-record/record-field/ui/types/FieldMetadata';
 import { useOpenRecordInSidePanel } from '@/side-panel/hooks/useOpenRecordInSidePanel';
 import { AnimatedPlaceholder } from '@/ui/feedback/empty-state/components/AnimatedPlaceholder/AnimatedPlaceholder';
@@ -43,7 +55,6 @@ const GRID_TEMPLATE_COLUMNS =
   'minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 2.5fr) minmax(0, 1.5fr) minmax(0, 1fr)';
 
 const PAGE_SIZE = 50;
-const MAX_PERSON_FETCH_LIMIT = 200;
 const ALL_STEPS_VALUE = '__all__';
 
 type ActivityFilterKey = 'all' | 'problems' | 'engagement' | 'sends';
@@ -148,17 +159,23 @@ export const CampaignActivityTab = ({ campaign }: CampaignActivityTabProps) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [extraEvents, setExtraEvents] = useState<CampaignActivityEvent[]>([]);
   const [extraHasMore, setExtraHasMore] = useState<boolean | null>(null);
+  const [extraPeopleById, setExtraPeopleById] = useState<
+    Record<string, ObjectRecord>
+  >({});
   const [isLoadingMore, setIsLoadingMore] = useState(false);
 
   const resetPagination = () => {
     setExtraEvents([]);
     setExtraHasMore(null);
+    setExtraPeopleById({});
   };
 
   const applySearch = useDebouncedCallback((value: string) => {
     resetPagination();
     setSearchQuery(value.trim());
   }, 250);
+
+  useEffect(() => () => applySearch.cancel(), [applySearch]);
 
   const sequenceSteps =
     (campaign.publishedSequenceDefinition ?? campaign.sequenceDefinition)
@@ -198,18 +215,41 @@ export const CampaignActivityTab = ({ campaign }: CampaignActivityTabProps) => {
       : firstPageEvents;
   const hasMore = extraHasMore ?? firstPageHasMore;
 
-  const personIds = [...new Set(events.map((event) => event.personId))].slice(
-    0,
-    MAX_PERSON_FETCH_LIMIT,
-  );
+  const allPersonIds = [...new Set(events.map((event) => event.personId))];
+  const primaryPersonIds = allPersonIds.slice(0, QUERY_MAX_RECORDS);
 
   const { records: people } = useFindManyRecords({
     objectNameSingular: StandardObjectNameSingular.Person,
-    filter: { id: { in: personIds } },
-    limit: personIds.length,
-    skip: personIds.length === 0,
+    filter: { id: { in: primaryPersonIds } },
+    limit: primaryPersonIds.length,
+    skip: primaryPersonIds.length === 0,
   });
-  const personById = new Map(people.map((person) => [person.id, person]));
+
+  const apolloCoreClient = useApolloCoreClient();
+  const { objectMetadataItem: personObjectMetadataItem } =
+    useObjectMetadataItem({
+      objectNameSingular: StandardObjectNameSingular.Person,
+    });
+  const personPermissions = useObjectPermissionsForObject(
+    personObjectMetadataItem.id,
+  );
+  const canReadPerson = canAccessThroughAllRecordsOrRlsPermission({
+    objectRecordsPermissions: personPermissions,
+    operationType: 'read',
+  });
+  const { findManyRecordsQuery: findManyPeopleQuery } = useFindManyRecordsQuery(
+    {
+      objectNameSingular: StandardObjectNameSingular.Person,
+    },
+  );
+
+  const personById = new Map<string, ObjectRecord>(
+    Object.entries(extraPeopleById),
+  );
+
+  for (const person of people) {
+    personById.set(person.id, person);
+  }
 
   const activityLabels: Record<CampaignActivityType, string> = {
     ENROLLED: t`Enrolled`,
@@ -246,6 +286,53 @@ export const CampaignActivityTab = ({ campaign }: CampaignActivityTabProps) => {
       });
       const fetched = result.data?.messageCampaignActivity ?? [];
       const nextPage = fetched.slice(0, PAGE_SIZE);
+      const nextEvents = [...events, ...nextPage];
+      const nextOverflowPersonIds = [
+        ...new Set(nextEvents.map((event) => event.personId)),
+      ]
+        .slice(QUERY_MAX_RECORDS)
+        .filter((id) => !personById.has(id));
+
+      if (canReadPerson && nextOverflowPersonIds.length > 0) {
+        const fetchedExtraPeople: Record<string, ObjectRecord> = {};
+
+        for (
+          let index = 0;
+          index < nextOverflowPersonIds.length;
+          index += QUERY_MAX_RECORDS
+        ) {
+          const chunk = nextOverflowPersonIds.slice(
+            index,
+            index + QUERY_MAX_RECORDS,
+          );
+          const chunkResult =
+            await apolloCoreClient.query<RecordGqlOperationFindManyResult>({
+              query: findManyPeopleQuery,
+              variables: {
+                filter: { id: { in: chunk } },
+                limit: chunk.length,
+              },
+              fetchPolicy: 'cache-first',
+            });
+          const connection =
+            chunkResult.data?.[personObjectMetadataItem.namePlural];
+
+          if (isDefined(connection)) {
+            for (const person of getRecordsFromRecordConnection({
+              recordConnection: connection,
+            })) {
+              fetchedExtraPeople[person.id] = person;
+            }
+          }
+        }
+
+        if (Object.keys(fetchedExtraPeople).length > 0) {
+          setExtraPeopleById((previous) => ({
+            ...previous,
+            ...fetchedExtraPeople,
+          }));
+        }
+      }
 
       setExtraEvents((previous) => {
         const seenIds = new Set(
@@ -291,6 +378,7 @@ export const CampaignActivityTab = ({ campaign }: CampaignActivityTabProps) => {
             aria-label={t`Filter activity`}
             value={filter}
             onValueChange={(value: string) => {
+              applySearch.flush();
               resetPagination();
               setFilter(value as ActivityFilterKey);
             }}
@@ -313,6 +401,7 @@ export const CampaignActivityTab = ({ campaign }: CampaignActivityTabProps) => {
                 })),
               ]}
               onChange={(value) => {
+                applySearch.flush();
                 resetPagination();
                 setSelectedStepId(value);
               }}

@@ -118,6 +118,22 @@ export const buildCampaignActivity = ({
           delivery.skipReason ??
           null,
       });
+    } else if (
+      isDefined(delivery.rejectedAt) ||
+      isDefined(delivery.renderingFailedAt)
+    ) {
+      const occurredAt = delivery.rejectedAt ?? delivery.renderingFailedAt;
+
+      if (isDefined(occurredAt)) {
+        addActivity({
+          id: `${delivery.id}:${CAMPAIGN_DELIVERY_STATE.FAILED}`,
+          personId,
+          stepId,
+          type: 'FAILED',
+          occurredAt,
+          detail: delivery.outcomeReason ?? delivery.failureReason ?? null,
+        });
+      }
     }
   }
 

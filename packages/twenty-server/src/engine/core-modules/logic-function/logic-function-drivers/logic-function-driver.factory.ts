@@ -47,11 +47,19 @@ export class LogicFunctionDriverFactory extends DriverFactoryBase<LogicFunctionD
   protected buildConfigKey(): string {
     const driverType = this.twentyConfigService.get('LOGIC_FUNCTION_TYPE');
 
-    if (
-      driverType === LogicFunctionDriverType.LAMBDA ||
-      driverType === LogicFunctionDriverType.LOCAL
-    ) {
+    if (driverType === LogicFunctionDriverType.LAMBDA) {
       return `${driverType}|${this.configGroupHashService.computeHash(ConfigVariablesGroup.LOGIC_FUNCTION_CONFIG)}`;
+    }
+
+    if (driverType === LogicFunctionDriverType.LOCAL) {
+      const maxConcurrentExecutions = this.twentyConfigService.get(
+        'LOGIC_FUNCTION_LOCAL_MAX_CONCURRENT_EXECUTIONS',
+      );
+      const maxOldSpaceSizeMb = this.twentyConfigService.get(
+        'LOGIC_FUNCTION_LOCAL_MAX_OLD_SPACE_SIZE_MB',
+      );
+
+      return `${driverType}|${maxConcurrentExecutions}|${maxOldSpaceSizeMb}`;
     }
 
     return driverType;

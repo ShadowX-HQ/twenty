@@ -2,7 +2,10 @@ import { type SpeedLimitDefaultDefinition } from 'src/engine/core-modules/usage-
 
 export type SpeedLimitDefault = Pick<
   SpeedLimitDefaultDefinition,
-  'spenderType' | 'counterScope' | 'isOverridable'
+  | 'spenderType'
+  | 'counterScope'
+  | 'isOverridable'
+  | 'allowUnlimitedWhenNonPositive'
 > & {
   maxTokens: number;
   windowMs: number;

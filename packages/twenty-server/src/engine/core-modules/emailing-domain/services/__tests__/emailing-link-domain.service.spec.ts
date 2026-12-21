@@ -148,4 +148,41 @@ describe('EmailingLinkDomainService', () => {
     expect(updated.verifiedAt).toBeNull();
     expect(updated.linkHostname).toBe('track.brand-a.com');
   });
+
+  it('rejects updating a domain with no connected mailbox in the workspace', async () => {
+    await expect(
+      service.updateLinkDomain({
+        workspaceId: 'ws-1',
+        domain: 'unowned.com',
+        linkHostname: 'links.unowned.com',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(saveDomain).not.toHaveBeenCalled();
+  });
+
+  it('rejects verifying a domain with no connected mailbox in the workspace', async () => {
+    await expect(
+      service.verifyLinkDomain({
+        workspaceId: 'ws-1',
+        domain: 'unowned.com',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(saveDomain).not.toHaveBeenCalled();
+  });
+
+  it('checks only PENDING and ACTIVE statuses in isKnownLinkHostname', async () => {
+    existsDomain.mockResolvedValueOnce(true);
+
+    await expect(
+      service.isKnownLinkHostname('links.brand-a.com'),
+    ).resolves.toBe(true);
+
+    const where = existsDomain.mock.calls[0][0].where;
+
+    expect(where.unsubscribeHostname).toBe('links.brand-a.com');
+    expect(where.unsubscribeHostnameStatus.value).toEqual([
+      UnsubscribeHostnameStatus.PENDING,
+      UnsubscribeHostnameStatus.ACTIVE,
+    ]);
+  });
 });

@@ -235,6 +235,8 @@ export class UsageLimitSpeedService {
           spenderType: speedLimitDefaultDefinition.spenderType,
           counterScope: speedLimitDefaultDefinition.counterScope,
           isOverridable: speedLimitDefaultDefinition.isOverridable,
+          allowUnlimitedWhenNonPositive:
+            speedLimitDefaultDefinition.allowUnlimitedWhenNonPositive,
           maxTokens: this.twentyConfigService.get(
             speedLimitDefaultDefinition.limitValueConfigVariable,
           ),

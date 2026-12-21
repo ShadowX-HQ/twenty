@@ -48,7 +48,7 @@
       "cache": true,
       "options": {
         "cwd": "{projectRoot}",
-        "command": "cp .env.example .env"
+        "command": "node -e \"require('fs').copyFileSync('.env.example', '.env')\""
       }
     },
     "typecheck": {},
@@ -72,7 +72,7 @@
       ],
       "options": {
         "cwd": "{projectRoot}",
-        "command": "npx oxlint --type-aware -c .oxlintrc.json src/ && (npx oxfmt --check src/ || (echo 'ERROR: oxfmt formatting check failed! Fix with: npx nx lint twenty-front --configuration=fix' && false))"
+        "command": "node ../../scripts/nx-lint.mjs --type-aware --config .oxlintrc.json --fix-hint \"npx nx lint twenty-front --configuration=fix\" -- src/"
       },
       "configurations": {
         "fix": {
@@ -114,11 +114,11 @@
       "dependsOn": ["twenty-oxlint-rules:build", "lint:unlocalized-strings"],
       "options": {
         "cwd": "{projectRoot}",
-        "command": "FILES=$(git diff --name-only --relative --diff-filter=d main...HEAD -- src/ | grep -E '\\.(ts|tsx)$'); [ -z \"$FILES\" ] && echo 'No changed files.' || (npx oxlint --type-aware -c .oxlintrc.json $FILES && (npx oxfmt --check $FILES || (echo 'ERROR: oxfmt formatting check failed! Fix with: npx nx lint:diff-with-main twenty-front --configuration=fix' && false)))"
+        "command": "node ../../scripts/nx-lint.mjs --diff --type-aware --config .oxlintrc.json --pattern \"\\.(ts|tsx)$\" --fix-hint \"npx nx lint:diff-with-main twenty-front --configuration=fix\" -- src/"
       },
       "configurations": {
         "fix": {
-          "command": "FILES=$(git diff --name-only --relative --diff-filter=d main...HEAD -- src/ | grep -E '\\.(ts|tsx)$'); [ -z \"$FILES\" ] && echo 'No changed files.' || (npx oxlint --type-aware --fix -c .oxlintrc.json $FILES && npx oxfmt $FILES)"
+          "command": "node ../../scripts/nx-lint.mjs --diff --fix --type-aware --config .oxlintrc.json --pattern \"\\.(ts|tsx)$\" -- src/"
         }
       }
     },

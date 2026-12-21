@@ -7,7 +7,7 @@ export const DEFAULT_REACHER_CONFIG: ReacherConfig = {
   apiUrl: 'http://reacher:8080',
   apiVersion: 'v1',
   requestTimeoutMs: 60_000,
-  requestsPerMinute: 60,
+  requestsPerMinute: 30,
   dailyLimit: 0,
   verifyOnCreate: false,
   verifyOnEmailChange: false,
@@ -16,6 +16,27 @@ export const DEFAULT_REACHER_CONFIG: ReacherConfig = {
   freshnessDays: 30,
   recordsPerSweep: 2_000,
 };
+
+export const REACHER_PACING_PRESETS = [
+  {
+    value: 'slow',
+    label: 'Slow (15/min)',
+    rate: 15,
+    description: 'Conservative SMTP pace (1 every 4 seconds).',
+  },
+  {
+    value: 'balanced',
+    label: 'Balanced (30/min)',
+    rate: 30,
+    description: 'Recommended default (1 every 2 seconds).',
+  },
+  {
+    value: 'fast',
+    label: 'Fast (60/min)',
+    rate: 60,
+    description: 'Higher throughput (1 per second) for dedicated instances.',
+  },
+] as const;
 
 export const MIN_REQUEST_TIMEOUT_MS = 5_000;
 // The worker times out at 90 s and still needs room to read and write the record.

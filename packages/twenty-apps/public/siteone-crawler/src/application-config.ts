@@ -72,32 +72,5 @@ export default defineApplication({
       isSecret: false,
       value: DEFAULT_SITEONE_CONFIG.refreshAfterDays,
     },
-    [SITEONE_VARIABLE_NAMES.refreshesPerDay]: {
-      universalIdentifier: SITEONE_VARIABLE_IDS.refreshesPerDay,
-      label: 'Re-crawls per day',
-      description:
-        'Most companies the daily refresh queues for a new crawl, oldest first.',
-      type: FieldType.NUMBER,
-      isSecret: false,
-      value: DEFAULT_SITEONE_CONFIG.refreshesPerDay,
-    },
-    [SITEONE_VARIABLE_NAMES.busyStartAttempts]: {
-      universalIdentifier: SITEONE_VARIABLE_IDS.busyStartAttempts,
-      label: 'Start attempts while busy',
-      description:
-        'How many times a crawl is started while the service queue is full, 10 minutes apart, before the company is marked failed.',
-      type: FieldType.NUMBER,
-      isSecret: false,
-      value: DEFAULT_SITEONE_CONFIG.busyStartAttempts,
-    },
-    [SITEONE_VARIABLE_NAMES.crawlTimeLimitMinutes]: {
-      universalIdentifier: SITEONE_VARIABLE_IDS.crawlTimeLimitMinutes,
-      label: 'Crawl time limit (minutes)',
-      description:
-        'A crawl still running after this long is cancelled and marked failed.',
-      type: FieldType.NUMBER,
-      isSecret: false,
-      value: DEFAULT_SITEONE_CONFIG.crawlTimeLimitMinutes,
-    },
   },
 });

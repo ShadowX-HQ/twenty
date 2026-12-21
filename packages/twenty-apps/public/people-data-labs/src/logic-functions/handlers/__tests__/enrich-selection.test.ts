@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const post = vi.fn();
 const enqueueJobs = vi.fn();
@@ -50,6 +50,10 @@ describe('startSelectionEnrichment', () => {
     vi.clearAllMocks();
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('only counts when asked to', async () => {
     post.mockResolvedValueOnce(connection([]));
 
@@ -63,7 +67,7 @@ describe('startSelectionEnrichment', () => {
     expect(enqueueJobs).not.toHaveBeenCalled();
   });
 
-  it('queues the first page job', async () => {
+  it('queues the first page job with default pacing', async () => {
     post.mockResolvedValueOnce(connection([]));
 
     await expect(
@@ -73,9 +77,23 @@ describe('startSelectionEnrichment', () => {
         countOnly: false,
       }),
     ).resolves.toMatchObject({ success: true, queued: 250 });
-    expect(enqueueJobs.mock.calls[0][0].payloads).toEqual([
-      { objectName: 'person', filter: { name: {} } },
-    ]);
+    expect(enqueueJobs.mock.calls[0][0]).toMatchObject({
+      jobs: [{ payload: { objectName: 'person', filter: { name: {} } } }],
+      limiter: { max: 10, durationMs: 60_000 },
+    });
+  });
+
+  it('omits the limiter when pacing is set to 0', async () => {
+    vi.stubEnv('PDL_BATCHES_PER_MINUTE', '0');
+    post.mockResolvedValueOnce(connection([]));
+
+    await startSelectionEnrichment({
+      objectName: 'person',
+      filter: { name: {} },
+      countOnly: false,
+    });
+
+    expect(enqueueJobs.mock.calls[0][0].limiter).toBeUndefined();
   });
 });
 
@@ -84,7 +102,7 @@ describe('enrichSelectionPage', () => {
     vi.clearAllMocks();
   });
 
-  it('enriches the page and queues the next one', async () => {
+  it('enriches the page and queues the next one with pacing', async () => {
     post.mockResolvedValueOnce(connection(['p1', 'p2'], 'cursor-1'));
 
     await enrichSelectionPage({ objectName: 'person', filter: {} });
@@ -92,9 +110,10 @@ describe('enrichSelectionPage', () => {
     expect(vi.mocked(enrichPeopleCore).mock.calls[0][0].input.records).toEqual(
       ['p1', 'p2'],
     );
-    expect(enqueueJobs.mock.calls[0][0].payloads).toEqual([
-      { objectName: 'person', filter: {}, after: 'cursor-1' },
-    ]);
+    expect(enqueueJobs.mock.calls[0][0]).toMatchObject({
+      jobs: [{ payload: { objectName: 'person', filter: {}, after: 'cursor-1' } }],
+      limiter: { max: 10, durationMs: 60_000 },
+    });
   });
 
   it('stops on the last page', async () => {

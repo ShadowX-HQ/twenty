@@ -12,17 +12,18 @@ import {
   IconSparkles,
   IconUser,
 } from 'twenty-ui/icon';
-import { Field, Input } from 'twenty-ui/primitives/input';
 import { Card } from 'twenty-ui/primitives/surfaces';
 
 import { FIRECRAWL_VARIABLE_NAMES } from 'src/constants/universal-identifiers';
 import { SettingsNumberField } from 'src/front-components/components/settings-number-field';
 import { SettingsOptionCardContentSwitch } from 'src/front-components/components/settings-option-card-content-switch';
+import { SettingsPacingField } from 'src/front-components/components/settings-pacing-field';
 import { StyledSettingsSectionStack } from 'src/front-components/components/styled-settings-section-stack';
 import { saveApplicationVariables } from 'src/front-components/utils/save-application-variables.util';
 import {
   FIRECRAWL_LIMIT_DEFAULTS,
   FIRECRAWL_LIMIT_MINIMUMS,
+  FIRECRAWL_PACING_PRESETS,
 } from 'src/utils/automation-settings';
 
 type ToggleKey =
@@ -59,13 +60,6 @@ export const FirecrawlAutomationSection = () => {
     signalTasks: readToggle('signalTasks'),
   }));
 
-  const [savedWebhookBaseUrl, setSavedWebhookBaseUrl] = useState(
-    () =>
-      getApplicationVariable(FIRECRAWL_VARIABLE_NAMES.webhookBaseUrl)?.trim() ??
-      '',
-  );
-  const [webhookBaseUrl, setWebhookBaseUrl] = useState(savedWebhookBaseUrl);
-
   const save = async (updates: { key: string; value: string }[]) => {
     try {
       await saveApplicationVariables(updates);
@@ -78,24 +72,6 @@ export const FirecrawlAutomationSection = () => {
       });
 
       return false;
-    }
-  };
-
-  const handleWebhookBaseUrlBlur = async () => {
-    const nextWebhookBaseUrl = webhookBaseUrl.trim().replace(/\/+$/, '');
-
-    setWebhookBaseUrl(nextWebhookBaseUrl);
-
-    if (
-      nextWebhookBaseUrl !== savedWebhookBaseUrl &&
-      (await save([
-        {
-          key: FIRECRAWL_VARIABLE_NAMES.webhookBaseUrl,
-          value: nextWebhookBaseUrl,
-        },
-      ]))
-    ) {
-      setSavedWebhookBaseUrl(nextWebhookBaseUrl);
     }
   };
 
@@ -186,90 +162,15 @@ export const FirecrawlAutomationSection = () => {
           onSave={save}
         />
 
-        <SettingsNumberField
-          label="Refreshes per day"
-          description="Most companies the daily refresh queues for a new enrichment, oldest first."
-          variableName={FIRECRAWL_VARIABLE_NAMES.refreshesPerDay}
-          fallback={FIRECRAWL_LIMIT_DEFAULTS.refreshesPerDay}
-          min={FIRECRAWL_LIMIT_MINIMUMS.refreshesPerDay}
-          onSave={save}
-        />
-
-        <SettingsNumberField
-          label="Enrichments per minute"
-          description="Spaces out queued enrichments so Firecrawl keeps up. 0 turns pacing off."
+        <SettingsPacingField
+          label="Pacing"
+          description="Spaces out queued enrichments, watch setups and news scans."
+          unitLabel="jobs per minute"
           variableName={FIRECRAWL_VARIABLE_NAMES.enrichmentsPerMinute}
-          fallback={FIRECRAWL_LIMIT_DEFAULTS.enrichmentsPerMinute}
-          min={FIRECRAWL_LIMIT_MINIMUMS.enrichmentsPerMinute}
+          defaultRate={FIRECRAWL_LIMIT_DEFAULTS.enrichmentsPerMinute}
+          presets={FIRECRAWL_PACING_PRESETS}
           onSave={save}
         />
-
-        <SettingsNumberField
-          label="News scans per day"
-          description="Most watched companies scanned for news each day."
-          variableName={FIRECRAWL_VARIABLE_NAMES.newsScansPerDay}
-          fallback={FIRECRAWL_LIMIT_DEFAULTS.newsScansPerDay}
-          min={FIRECRAWL_LIMIT_MINIMUMS.newsScansPerDay}
-          onSave={save}
-        />
-
-        <SettingsNumberField
-          label="Page checks per day"
-          description="Most due tracked pages checked by the daily run."
-          variableName={FIRECRAWL_VARIABLE_NAMES.pageChecksPerDay}
-          fallback={FIRECRAWL_LIMIT_DEFAULTS.pageChecksPerDay}
-          min={FIRECRAWL_LIMIT_MINIMUMS.pageChecksPerDay}
-          onSave={save}
-        />
-
-        <SettingsNumberField
-          label="Watch setups per minute"
-          description="Spaces out queued watch setups. Each can take most of a minute. 0 turns pacing off."
-          variableName={FIRECRAWL_VARIABLE_NAMES.watchSetupsPerMinute}
-          fallback={FIRECRAWL_LIMIT_DEFAULTS.watchSetupsPerMinute}
-          min={FIRECRAWL_LIMIT_MINIMUMS.watchSetupsPerMinute}
-          onSave={save}
-        />
-
-        <SettingsNumberField
-          label="News scans per minute"
-          description="Spaces out the daily news scans. 0 turns pacing off."
-          variableName={FIRECRAWL_VARIABLE_NAMES.newsScansPerMinute}
-          fallback={FIRECRAWL_LIMIT_DEFAULTS.newsScansPerMinute}
-          min={FIRECRAWL_LIMIT_MINIMUMS.newsScansPerMinute}
-          onSave={save}
-        />
-
-        <SettingsNumberField
-          label="Crawl time limit (minutes)"
-          description="A crawl or page check Firecrawl has not finished after this long is marked failed."
-          variableName={FIRECRAWL_VARIABLE_NAMES.jobTimeLimitMinutes}
-          fallback={FIRECRAWL_LIMIT_DEFAULTS.jobTimeLimitMinutes}
-          min={FIRECRAWL_LIMIT_MINIMUMS.jobTimeLimitMinutes}
-          onSave={save}
-        />
-
-        <Field.Root>
-          <Field.Label>Webhook base URL</Field.Label>
-          <Input
-            type="url"
-            autoComplete="off"
-            placeholder="http://server:3000"
-            value={webhookBaseUrl}
-            onValueChange={setWebhookBaseUrl}
-            onBlur={() => void handleWebhookBaseUrlBlur()}
-            onKeyDown={(event: React.KeyboardEvent<HTMLInputElement>) => {
-              if (event.key === 'Enter') {
-                event.currentTarget.blur();
-              }
-            }}
-          />
-          <Field.Description>
-            Origin Firecrawl calls back when long jobs finish. Leave empty to
-            use the internal server URL for self-hosted Firecrawl and the public
-            URL for Firecrawl Cloud.
-          </Field.Description>
-        </Field.Root>
       </StyledSettingsSectionStack>
     </Section.Root>
   );

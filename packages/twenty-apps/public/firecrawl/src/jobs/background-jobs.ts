@@ -14,51 +14,39 @@ export type BackgroundJobPayload =
       operation: CompanyOperation;
       filter: CompanySelectionFilter;
       after?: string;
-      delayMs: number;
     }
   | { action: 'poll'; jobId: string; attempt: number }
   | { action: 'webhook'; jobId: string; eventType?: string; token?: string };
 
 const MAX_PAYLOADS_PER_CALL = 100;
-const STAGGER_GROUP_SIZE = 10;
 
 export const enqueueBackgroundJobs = async (
   payloads: BackgroundJobPayload[],
-  options: { delayMs?: number; staggerMs?: number; retryLimit?: number } = {},
+  options: {
+    delayMs?: number;
+    maxPerMinute?: number;
+    retryLimit?: number;
+  } = {},
 ): Promise<number> => {
   if (payloads.length === 0) {
     return 0;
   }
 
-  const baseDelayMs = options.delayMs ?? 0;
-  const staggerMs = options.staggerMs ?? 0;
+  const delayMs = options.delayMs ?? 0;
+  const maxPerMinute = options.maxPerMinute ?? 0;
   const retryLimit = options.retryLimit ?? 0;
 
-  if (staggerMs === 0) {
-    for (
-      let index = 0;
-      index < payloads.length;
-      index += MAX_PAYLOADS_PER_CALL
-    ) {
-      await enqueueJobs({
-        logicFunctionUniversalIdentifier:
-          LOGIC_FUNCTION_IDS.processFirecrawlJob,
-        payloads: payloads.slice(index, index + MAX_PAYLOADS_PER_CALL),
-        retryLimit,
-        delayMs: baseDelayMs > 0 ? baseDelayMs : undefined,
-      });
-    }
-
-    return payloads.length;
-  }
-
-  // Groups share a delay so a large selection is spread out without one queue call per company.
-  for (let index = 0; index < payloads.length; index += STAGGER_GROUP_SIZE) {
+  for (let index = 0; index < payloads.length; index += MAX_PAYLOADS_PER_CALL) {
     await enqueueJobs({
       logicFunctionUniversalIdentifier: LOGIC_FUNCTION_IDS.processFirecrawlJob,
-      payloads: payloads.slice(index, index + STAGGER_GROUP_SIZE),
+      jobs: payloads
+        .slice(index, index + MAX_PAYLOADS_PER_CALL)
+        .map((payload) => ({ payload })),
       retryLimit,
-      delayMs: baseDelayMs + index * staggerMs || undefined,
+      ...(delayMs > 0 ? { delayMs } : {}),
+      ...(maxPerMinute > 0
+        ? { limiter: { max: maxPerMinute, durationMs: 60_000 } }
+        : {}),
     });
   }
 

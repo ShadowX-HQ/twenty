@@ -6,7 +6,10 @@ import {
   type FindCompaniesInput,
   type FirecrawlSearchItem,
 } from 'src/types/firecrawl.types';
-import { getAutomationSettings } from 'src/utils/automation-settings';
+import {
+  getAutomationSettings,
+  getFirecrawlRequestsPerMinute,
+} from 'src/utils/automation-settings';
 import {
   createCompany,
   createWebScrapeRecord,
@@ -273,7 +276,7 @@ export const createProspects = async ({
         action: 'enrich' as const,
         companyId: company.companyId,
       })),
-      { staggerMs: 5_000 },
+      { maxPerMinute: getFirecrawlRequestsPerMinute() },
     ).catch(() => undefined);
   }
 

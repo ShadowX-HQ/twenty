@@ -35,45 +35,14 @@ export default defineApplication({
       type: FieldType.TEXT,
       isSecret: true,
     },
-    [REACHER_VARIABLE_NAMES.apiVersion]: {
-      universalIdentifier: REACHER_VARIABLE_IDS.apiVersion,
-      label: 'Reacher API version',
-      description:
-        'v1 respects the throttle configured on Reacher. Use v0 only for Reacher instances older than 0.10.',
-      type: FieldType.SELECT,
-      options: [
-        { label: 'v1', value: 'v1' },
-        { label: 'v0', value: 'v0' },
-      ],
-      isSecret: false,
-      value: DEFAULT_REACHER_CONFIG.apiVersion,
-    },
-    [REACHER_VARIABLE_NAMES.requestTimeoutMs]: {
-      universalIdentifier: REACHER_VARIABLE_IDS.requestTimeoutMs,
-      label: 'Request timeout (ms)',
-      description:
-        'How long to wait for one verification (5000-80000). Keep it above the RCH__SMTP_TIMEOUT of your Reacher instance.',
-      type: FieldType.NUMBER,
-      isSecret: false,
-      value: DEFAULT_REACHER_CONFIG.requestTimeoutMs,
-    },
     [REACHER_VARIABLE_NAMES.requestsPerMinute]: {
       universalIdentifier: REACHER_VARIABLE_IDS.requestsPerMinute,
-      label: 'Verifications per minute',
+      label: 'Pacing (verifications per minute)',
       description:
         'Queued verifications are spaced evenly to stay under this rate. Match it to the throttle of your Reacher instance. 0 turns pacing off.',
       type: FieldType.NUMBER,
       isSecret: false,
       value: DEFAULT_REACHER_CONFIG.requestsPerMinute,
-    },
-    [REACHER_VARIABLE_NAMES.dailyLimit]: {
-      universalIdentifier: REACHER_VARIABLE_IDS.dailyLimit,
-      label: 'Daily verification limit',
-      description:
-        'Maximum Reacher calls per UTC day. Work over the limit waits for the next day. 0 means no limit.',
-      type: FieldType.NUMBER,
-      isSecret: false,
-      value: DEFAULT_REACHER_CONFIG.dailyLimit,
     },
     [REACHER_VARIABLE_NAMES.verifyOnCreate]: {
       universalIdentifier: REACHER_VARIABLE_IDS.verifyOnCreate,
@@ -96,7 +65,7 @@ export default defineApplication({
       universalIdentifier: REACHER_VARIABLE_IDS.backfillEnabled,
       label: 'Verify existing records',
       description:
-        'Gradually verify records that were never checked, within the daily limit.',
+        'Gradually verify records that were never checked.',
       type: FieldType.BOOLEAN,
       isSecret: false,
       value: DEFAULT_REACHER_CONFIG.backfillEnabled,
@@ -109,24 +78,6 @@ export default defineApplication({
       type: FieldType.NUMBER,
       isSecret: false,
       value: DEFAULT_REACHER_CONFIG.reverifyAfterDays,
-    },
-    [REACHER_VARIABLE_NAMES.freshnessDays]: {
-      universalIdentifier: REACHER_VARIABLE_IDS.freshnessDays,
-      label: 'Reuse results for (days)',
-      description:
-        'A result this recent is reused instead of calling Reacher again, including for the same address on another record.',
-      type: FieldType.NUMBER,
-      isSecret: false,
-      value: DEFAULT_REACHER_CONFIG.freshnessDays,
-    },
-    [REACHER_VARIABLE_NAMES.recordsPerSweep]: {
-      universalIdentifier: REACHER_VARIABLE_IDS.recordsPerSweep,
-      label: 'Records queued per hourly sweep',
-      description:
-        'Most records the hourly sweep queues for verification, including ones left pending by an earlier limit.',
-      type: FieldType.NUMBER,
-      isSecret: false,
-      value: DEFAULT_REACHER_CONFIG.recordsPerSweep,
     },
   },
 });

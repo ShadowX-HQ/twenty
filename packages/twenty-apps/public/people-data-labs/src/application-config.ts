@@ -1,15 +1,16 @@
 import { defineApplication, FieldType } from 'twenty-sdk/define';
 
 import { DEFAULT_MIN_LIKELIHOOD } from 'src/constants/default-min-likelihood';
-import { DEFAULT_WEAK_IDENTIFIER_MIN_LIKELIHOOD } from 'src/constants/default-weak-identifier-min-likelihood';
+import {
+  DEFAULT_PDL_BATCHES_PER_MINUTE,
+  PDL_BATCHES_PER_MINUTE_ENV_VAR_NAME,
+} from 'src/constants/pdl-batches-per-minute';
 import { PDL_COMPANY_MIN_LIKELIHOOD_ENV_VAR_NAME } from 'src/constants/pdl-company-min-likelihood-env-var-name';
 import { PDL_COMPANY_REQUIRED_FIELD_OPTIONS } from 'src/constants/pdl-company-required-field-options';
 import { PDL_COMPANY_REQUIRED_FIELDS_ENV_VAR_NAME } from 'src/constants/pdl-company-required-fields-env-var-name';
-import { PDL_COMPANY_WEAK_IDENTIFIER_MIN_LIKELIHOOD_ENV_VAR_NAME } from 'src/constants/pdl-company-weak-identifier-min-likelihood-env-var-name';
 import { PDL_PERSON_MIN_LIKELIHOOD_ENV_VAR_NAME } from 'src/constants/pdl-person-min-likelihood-env-var-name';
 import { PDL_PERSON_REQUIRED_FIELD_OPTIONS } from 'src/constants/pdl-person-required-field-options';
 import { PDL_PERSON_REQUIRED_FIELDS_ENV_VAR_NAME } from 'src/constants/pdl-person-required-fields-env-var-name';
-import { PDL_PERSON_WEAK_IDENTIFIER_MIN_LIKELIHOOD_ENV_VAR_NAME } from 'src/constants/pdl-person-weak-identifier-min-likelihood-env-var-name';
 import {
   PDL_API_KEY_ORDER_VARIABLE_NAME,
   PDL_API_KEY_SLOT_VARIABLE_NAMES,
@@ -99,25 +100,15 @@ export default defineApplication({
       isSecret: false,
       value: DEFAULT_MIN_LIKELIHOOD,
     },
-    [PDL_PERSON_WEAK_IDENTIFIER_MIN_LIKELIHOOD_ENV_VAR_NAME]: {
+    [PDL_BATCHES_PER_MINUTE_ENV_VAR_NAME]: {
       universalIdentifier:
-        PDL_APPLICATION_VARIABLE_UNIVERSAL_IDENTIFIERS.personWeakIdentifierMinLikelihood,
-      label: 'Minimum likelihood for name-based people matches',
+        PDL_APPLICATION_VARIABLE_UNIVERSAL_IDENTIFIERS.batchesPerMinute,
+      label: 'Pacing (batches per minute)',
       description:
-        'Minimum match likelihood (1-10) when matching a person by name and company. Uses the higher of this value and the people minimum. Explicit workflow minimum likelihoods take precedence.',
+        'Queued bulk enrichment batches (up to 100 records each) are spaced evenly to stay under this rate. 0 turns pacing off.',
       type: FieldType.NUMBER,
       isSecret: false,
-      value: DEFAULT_WEAK_IDENTIFIER_MIN_LIKELIHOOD,
-    },
-    [PDL_COMPANY_WEAK_IDENTIFIER_MIN_LIKELIHOOD_ENV_VAR_NAME]: {
-      universalIdentifier:
-        PDL_APPLICATION_VARIABLE_UNIVERSAL_IDENTIFIERS.companyWeakIdentifierMinLikelihood,
-      label: 'Minimum likelihood for name-based company matches',
-      description:
-        'Minimum match likelihood (1-10) when matching a company by name only. Uses the higher of this value and the company minimum. Explicit workflow minimum likelihoods take precedence.',
-      type: FieldType.NUMBER,
-      isSecret: false,
-      value: DEFAULT_WEAK_IDENTIFIER_MIN_LIKELIHOOD,
+      value: DEFAULT_PDL_BATCHES_PER_MINUTE,
     },
   },
   serverVariables: {

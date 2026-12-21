@@ -19,9 +19,9 @@ import { encodeCampaignOpenTrackingToken } from 'src/engine/core-modules/emailin
 import { encodeCampaignTrackingToken } from 'src/engine/core-modules/emailing-domain/utils/encode-campaign-tracking-token.util';
 import { applyReplacementTags } from 'src/engine/core-modules/emailing-domain/utils/apply-replacement-tags.util';
 import { escapeHtml } from 'src/engine/core-modules/emailing-domain/utils/escape-html.util';
+import { EmailingLinkDomainService } from 'src/engine/core-modules/emailing-domain/services/emailing-link-domain.service';
 import { ShortLinkService } from 'src/engine/core-modules/short-link/services/short-link.service';
 import { hashShortLink } from 'src/engine/core-modules/short-link/utils/hash-short-link.util';
-import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
 import { TRACKABLE_URL_PATTERN } from 'src/modules/emailing/constants/trackable-url-pattern.constant';
 import { CAMPAIGN_BATCH_VARIABLE_TAG_PATTERN } from 'src/modules/emailing/constants/campaign-batch-variable-tag-pattern.constant';
@@ -50,6 +50,7 @@ type TrackingRecipient = {
 
 type PrepareBatchArgs = {
   workspaceId: string;
+  senderDomain?: string | null;
   template: EmailingDomainEmailTemplate;
   plainTextSourceHtml: string;
   campaignVariables: TemplateVariableWithFallback[];
@@ -64,13 +65,14 @@ export class CampaignTrackingContentService {
     @InjectRepository(WorkspaceEntity)
     private readonly workspaceRepository: Repository<WorkspaceEntity>,
     private readonly shortLinkService: ShortLinkService,
-    private readonly twentyConfigService: TwentyConfigService,
+    private readonly emailingLinkDomainService: EmailingLinkDomainService,
     private readonly campaignEngagementEventService: CampaignEngagementEventService,
     private readonly messageSuppressionService: MessageSuppressionService,
   ) {}
 
   async prepareBatch({
     workspaceId,
+    senderDomain,
     template,
     plainTextSourceHtml,
     campaignVariables,
@@ -117,7 +119,11 @@ export class CampaignTrackingContentService {
       return untracked;
     }
 
-    const baseUrl = this.findTrackingBaseUrl();
+    const baseUrl =
+      await this.emailingLinkDomainService.resolveRecipientLinksBaseUrl({
+        workspaceId,
+        senderDomain,
+      });
 
     if (!isDefined(baseUrl)) {
       return untracked;
@@ -387,19 +393,5 @@ export class CampaignTrackingContentService {
           : tag;
       },
     );
-  }
-
-  private findTrackingBaseUrl(): string | undefined {
-    const serverUrl = this.twentyConfigService.get('SERVER_URL');
-
-    if (!isNonEmptyString(serverUrl)) {
-      return undefined;
-    }
-
-    try {
-      return new URL(serverUrl).origin;
-    } catch {
-      return undefined;
-    }
   }
 }

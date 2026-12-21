@@ -17,6 +17,7 @@ import {
 } from 'twenty-shared/types';
 import {
   convertEmailBodyInputToEmailDocument,
+  getDomainFromEmail,
   isDefined,
 } from 'twenty-shared/utils';
 import { Repository } from 'typeorm';
@@ -821,6 +822,7 @@ export class CampaignStepDispatchService {
       const plainTextBody = rendered.plainText || composed.data.plainTextBody;
       const { html } = await this.applyTracking({
         workspaceId,
+        senderEmail: composed.data.fromHandle,
         deliveryId,
         recipientEmail,
         step,
@@ -1009,6 +1011,7 @@ export class CampaignStepDispatchService {
         subject: rendered.subject,
         ...(await this.applyTracking({
           workspaceId,
+          senderEmail: channel.connectedAccount.handle,
           deliveryId,
           recipientEmail,
           step,
@@ -1148,6 +1151,7 @@ export class CampaignStepDispatchService {
 
   private async applyTracking({
     workspaceId,
+    senderEmail,
     deliveryId,
     recipientEmail,
     step,
@@ -1156,6 +1160,7 @@ export class CampaignStepDispatchService {
     text,
   }: {
     workspaceId: string;
+    senderEmail?: string | null;
     deliveryId: string;
     recipientEmail: string;
     step: CampaignSendEmailStep;
@@ -1169,9 +1174,14 @@ export class CampaignStepDispatchService {
       return { html, text };
     }
 
+    const senderDomain = isNonEmptyString(senderEmail)
+      ? getDomainFromEmail(senderEmail)
+      : undefined;
+
     const tracked = await this.campaignTrackingContentService
       .prepareBatch({
         workspaceId,
+        senderDomain,
         template: { subject, html, text },
         plainTextSourceHtml: html,
         campaignVariables: [],

@@ -7,6 +7,7 @@ import { OpenTrackingSwitch } from '@/settings/workspace/components/OpenTracking
 import { SettingsWorkspaceEmailGroupSection } from '@/settings/workspace/components/SettingsWorkspaceEmailGroupSection';
 import { SettingsWorkspaceEmailSyncSection } from '@/settings/workspace/components/SettingsWorkspaceEmailSyncSection';
 import { SettingsWorkspaceLinkedInSection } from '@/settings/workspace/components/SettingsWorkspaceLinkedInSection';
+import { SettingsWorkspaceLinkDomainsSection } from '@/settings/workspace/components/SettingsWorkspaceLinkDomainsSection';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SettingsTabBar } from '@/settings/components/layout/SettingsTabBar';
 import { useSettingsActiveTabId } from '@/settings/components/layout/useSettingsActiveTabId';
@@ -120,6 +121,7 @@ export const SettingsWorkspaceCommunications = () => {
         ) : (
           <>
             <SettingsWorkspaceEmailGroupSection />
+            <SettingsWorkspaceLinkDomainsSection />
             <SettingsWorkspaceEmailSyncSection />
             <SettingsSectionAnchor
               sectionId={SETTINGS_COMMUNICATION_SECTION_IDS.SENDING_POLICIES}

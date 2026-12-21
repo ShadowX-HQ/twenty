@@ -14,9 +14,9 @@ import { type EmailingDomainSendEmailBatchRequest } from 'src/engine/core-module
 import { type EmailingDomainSendEmailBatchResult } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-send-email-batch-result.type';
 import { type EmailingDomainSendEmailRequest } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-send-email-input.type';
 import { type EmailingDomainSendEmailResult } from 'src/engine/core-modules/emailing-domain/drivers/types/emailing-domain-send-email-result.type';
+import { EmailingLinkDomainService } from 'src/engine/core-modules/emailing-domain/services/emailing-link-domain.service';
 import { UnsubscribeContentService } from 'src/engine/core-modules/emailing-domain/services/unsubscribe-content.service';
 import { applyReplacementTags } from 'src/engine/core-modules/emailing-domain/utils/apply-replacement-tags.util';
-import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { SmtpClientProvider } from 'src/modules/messaging/message-import-manager/drivers/smtp/providers/smtp-client.provider';
 import { buildDeliveryReportRequest } from 'src/engine/core-modules/emailing-domain/drivers/smtp/utils/build-delivery-report-request.util';
 import { extractMessageIdFromBuffer } from 'src/modules/messaging/message-outbound-manager/utils/extract-message-id-from-buffer.util';
@@ -28,13 +28,17 @@ export class WorkspaceSmtpEmailingDomainDriver implements EmailingDomainDriverIn
   constructor(
     private readonly smtpClientProvider: SmtpClientProvider,
     private readonly unsubscribeContentService: UnsubscribeContentService,
-    private readonly twentyConfigService: TwentyConfigService,
+    private readonly emailingLinkDomainService: EmailingLinkDomainService,
   ) {}
 
   async sendEmail(
     input: EmailingDomainSendEmailRequest,
   ): Promise<EmailingDomainSendEmailResult> {
-    const unsubscribeBaseUrl = this.getServerOriginOrNull();
+    const unsubscribeBaseUrl =
+      await this.emailingLinkDomainService.resolveRecipientLinksBaseUrl({
+        workspaceId: input.workspaceId,
+        senderDomain: input.domain,
+      });
     const emailToSend = this.unsubscribeContentService.addTo(
       input,
       unsubscribeBaseUrl,
@@ -99,7 +103,11 @@ export class WorkspaceSmtpEmailingDomainDriver implements EmailingDomainDriverIn
   async sendEmailBatch(
     input: EmailingDomainSendEmailBatchRequest,
   ): Promise<EmailingDomainSendEmailBatchResult> {
-    const unsubscribeBaseUrl = this.getServerOriginOrNull();
+    const unsubscribeBaseUrl =
+      await this.emailingLinkDomainService.resolveRecipientLinksBaseUrl({
+        workspaceId: input.workspaceId,
+        senderDomain: input.domain,
+      });
     const batchToSend = this.unsubscribeContentService.addToBatch(
       input,
       unsubscribeBaseUrl,
@@ -325,19 +333,5 @@ export class WorkspaceSmtpEmailingDomainDriver implements EmailingDomainDriverIn
     });
 
     return composer.compile().build();
-  }
-
-  private getServerOriginOrNull(): string | null {
-    const serverUrl = this.twentyConfigService.get('SERVER_URL');
-
-    if (!isNonEmptyString(serverUrl)) {
-      return null;
-    }
-
-    try {
-      return new URL(serverUrl).origin;
-    } catch {
-      return null;
-    }
   }
 }

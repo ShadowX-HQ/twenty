@@ -22,6 +22,10 @@ export const buildDefaultSpeedBucket = ({
   resourceType: UsageResourceType;
   operationType: UsageOperationType;
 }): SpeedBucketRequest | null => {
+  if (speedLimitDefault.maxTokens <= 0) {
+    return null;
+  }
+
   const isCrossWorkspace = speedLimitDefault.counterScope === 'crossWorkspace';
   const isIdentifiedAcrossWorkspaces = spender.spenderType === 'application';
   const universalIdentifier = getApplicationUniversalIdentifier(authContext);

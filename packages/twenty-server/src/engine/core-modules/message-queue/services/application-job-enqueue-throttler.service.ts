@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 
 import { MetricsService } from 'src/engine/core-modules/metrics/metrics.service';
 import { MetricsKeys } from 'src/engine/core-modules/metrics/types/metrics-keys.type';
@@ -11,6 +11,11 @@ import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twent
 
 @Injectable()
 export class ApplicationJobEnqueueThrottlerService {
+  private readonly logger = new Logger(
+    ApplicationJobEnqueueThrottlerService.name,
+  );
+  private readonly lastThrottleLogAtByKey = new Map<string, number>();
+
   constructor(
     private readonly throttlerService: ThrottlerService,
     private readonly twentyConfigService: TwentyConfigService,
@@ -36,21 +41,35 @@ export class ApplicationJobEnqueueThrottlerService {
       'APPLICATION_REGISTRATION_JOB_ENQUEUE_RATE_LIMITING_LIMIT',
     );
 
+    const buckets = [
+      ...(applicationLimit > 0
+        ? [
+            {
+              key: `enqueue:throttler:{${applicationRegistrationId}}:application:${applicationId}`,
+              burst: applicationLimit,
+              refillPerWindow: applicationLimit,
+              windowMs: timeWindow,
+            },
+          ]
+        : []),
+      ...(registrationLimit > 0
+        ? [
+            {
+              key: `enqueue:throttler:{${applicationRegistrationId}}:application-registration`,
+              burst: registrationLimit,
+              refillPerWindow: registrationLimit,
+              windowMs: timeWindow,
+            },
+          ]
+        : []),
+    ];
+
+    if (buckets.length === 0) {
+      return;
+    }
+
     const [admittedCount] = await this.throttlerService.tryConsumeTokenBuckets({
-      buckets: [
-        {
-          key: `enqueue:throttler:{${applicationRegistrationId}}:application:${applicationId}`,
-          burst: applicationLimit,
-          refillPerWindow: applicationLimit,
-          windowMs: timeWindow,
-        },
-        {
-          key: `enqueue:throttler:{${applicationRegistrationId}}:application-registration`,
-          burst: registrationLimit,
-          refillPerWindow: registrationLimit,
-          windowMs: timeWindow,
-        },
-      ],
+      buckets,
       tokensToConsume: jobCount,
       allowPartial: false,
     });
@@ -64,6 +83,17 @@ export class ApplicationJobEnqueueThrottlerService {
           application_registration_id: applicationRegistrationId,
         },
       });
+
+      const now = Date.now();
+      const lastLoggedAt =
+        this.lastThrottleLogAtByKey.get(applicationId) ?? 0;
+
+      if (now - lastLoggedAt >= 60_000) {
+        this.lastThrottleLogAtByKey.set(applicationId, now);
+        this.logger.warn(
+          `Enqueue throttled for application ${applicationId} (${jobCount} jobs; limits: app=${applicationLimit}/${timeWindow}ms, registration=${registrationLimit}/${timeWindow}ms)`,
+        );
+      }
 
       throw new ThrottlerException(
         'Application job enqueue limit reached',

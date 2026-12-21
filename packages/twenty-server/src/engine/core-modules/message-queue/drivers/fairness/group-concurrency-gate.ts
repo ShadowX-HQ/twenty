@@ -8,7 +8,7 @@ import { runRedisScript } from 'src/engine/core-modules/message-queue/utils/run-
 
 export const GROUP_CONCURRENCY_LEASE_MS = 2 * 60 * 1000;
 export const GROUP_CONCURRENCY_RENEW_INTERVAL_MS = 30 * 1000;
-export const GROUP_CONCURRENCY_RETRY_DELAY_MS = 3 * 1000;
+export const GROUP_CONCURRENCY_RETRY_DELAY_MS = 1 * 1000;
 
 type GroupConcurrencyGateOptions = {
   getClient: (queueName: MessageQueue) => Promise<RedisClient>;

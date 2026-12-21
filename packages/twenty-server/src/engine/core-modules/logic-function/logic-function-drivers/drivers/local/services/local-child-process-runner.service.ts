@@ -2,6 +2,7 @@ import { promises as fs } from 'fs';
 import { type ChildProcess, spawn } from 'node:child_process';
 import { join } from 'path';
 
+import { Logger } from '@nestjs/common';
 import { isObject } from '@sniptt/guards';
 
 import { type LogicFunctionExecutionContext } from 'twenty-shared/logic-function';
@@ -42,8 +43,12 @@ type RunChildOptions = {
 };
 
 export class LocalChildProcessRunnerService {
-  private readonly runWithConcurrencyLimit: ConcurrencyLimiter;
+  private readonly logger = new Logger(LocalChildProcessRunnerService.name);
+  private readonly runWithConcurrencyLimit: ConcurrencyLimiter | undefined;
+  private readonly maxConcurrentExecutions: number;
   private readonly maxOldSpaceSizeMb: number;
+  private activeChildCount = 0;
+  private lastConcurrencyLogAt = 0;
 
   constructor({
     maxConcurrentExecutions,
@@ -52,9 +57,11 @@ export class LocalChildProcessRunnerService {
     maxConcurrentExecutions: number;
     maxOldSpaceSizeMb: number;
   }) {
-    this.runWithConcurrencyLimit = createConcurrencyLimiter(
-      maxConcurrentExecutions,
-    );
+    this.maxConcurrentExecutions = maxConcurrentExecutions;
+    this.runWithConcurrencyLimit =
+      maxConcurrentExecutions > 0
+        ? createConcurrencyLimiter(maxConcurrentExecutions)
+        : undefined;
     this.maxOldSpaceSizeMb = maxOldSpaceSizeMb;
   }
 
@@ -257,7 +264,30 @@ export class LocalChildProcessRunnerService {
   }
 
   async runChild(options: RunChildOptions) {
-    return this.runWithConcurrencyLimit(() => this.spawnChild(options));
+    if (!isDefined(this.runWithConcurrencyLimit)) {
+      return this.spawnChild(options);
+    }
+
+    if (this.activeChildCount >= this.maxConcurrentExecutions) {
+      const now = Date.now();
+
+      if (now - this.lastConcurrencyLogAt >= 60_000) {
+        this.lastConcurrencyLogAt = now;
+        this.logger.warn(
+          `Local logic function execution waiting for a free slot (active=${this.activeChildCount}, LOGIC_FUNCTION_LOCAL_MAX_CONCURRENT_EXECUTIONS=${this.maxConcurrentExecutions})`,
+        );
+      }
+    }
+
+    return this.runWithConcurrencyLimit(async () => {
+      this.activeChildCount++;
+
+      try {
+        return await this.spawnChild(options);
+      } finally {
+        this.activeChildCount--;
+      }
+    });
   }
 
   private async spawnChild({

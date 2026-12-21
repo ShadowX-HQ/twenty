@@ -47,8 +47,11 @@ export class LogicFunctionDriverFactory extends DriverFactoryBase<LogicFunctionD
   protected buildConfigKey(): string {
     const driverType = this.twentyConfigService.get('LOGIC_FUNCTION_TYPE');
 
-    if (driverType === LogicFunctionDriverType.LAMBDA) {
-      return `lambda|${this.configGroupHashService.computeHash(ConfigVariablesGroup.LOGIC_FUNCTION_CONFIG)}`;
+    if (
+      driverType === LogicFunctionDriverType.LAMBDA ||
+      driverType === LogicFunctionDriverType.LOCAL
+    ) {
+      return `${driverType}|${this.configGroupHashService.computeHash(ConfigVariablesGroup.LOGIC_FUNCTION_CONFIG)}`;
     }
 
     return driverType;

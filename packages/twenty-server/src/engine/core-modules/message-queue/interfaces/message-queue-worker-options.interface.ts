@@ -2,6 +2,7 @@ import { type MessageQueueLimiter } from 'src/engine/core-modules/message-queue/
 
 export interface MessageQueueWorkerOptions {
   concurrency?: number;
+  concurrencyConfigVariable?: 'LOGIC_FUNCTION_QUEUE_CONCURRENCY';
   globalConcurrency?: number;
   globalLimiter?: MessageQueueLimiter;
   groupLimiter?: MessageQueueLimiter;

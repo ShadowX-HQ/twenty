@@ -1,5 +1,4 @@
-import { Field, InputType, Int, ObjectType } from '@nestjs/graphql';
-import { IsString, MaxLength, MinLength } from 'class-validator';
+import { Field, Int, ObjectType } from '@nestjs/graphql';
 
 import { UnsubscribeHostnameStatus } from 'src/engine/core-modules/emailing-domain/drivers/types/unsubscribe-hostname-status.type';
 
@@ -9,7 +8,10 @@ export class EmailingLinkDomainDTO {
   domain: string;
 
   @Field(() => String)
-  linkHostname: string;
+  trackingHostname: string;
+
+  @Field(() => String)
+  unsubscribeHostname: string;
 
   @Field(() => String)
   status: UnsubscribeHostnameStatus;
@@ -34,19 +36,4 @@ export class VerifyEmailingLinkDomainResultDTO {
 
   @Field(() => String)
   message: string;
-}
-
-@InputType()
-export class UpdateEmailingLinkDomainInput {
-  @Field(() => String)
-  @IsString()
-  @MinLength(1)
-  @MaxLength(253)
-  domain: string;
-
-  @Field(() => String)
-  @IsString()
-  @MinLength(1)
-  @MaxLength(253)
-  linkHostname: string;
 }

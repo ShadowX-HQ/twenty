@@ -1,7 +1,6 @@
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { useState } from 'react';
-import { doNotTranslate } from 'twenty-shared/i18n';
 import { isDefined } from 'twenty-shared/utils';
 import { useToast } from 'twenty-ui/components/feedback';
 import { Section } from 'twenty-ui/components/layout';
@@ -25,7 +24,6 @@ import {
   useEmailingLinkDomainMutations,
   useEmailingLinkDomains,
 } from '@/settings/workspace/hooks/useEmailingLinkDomains';
-import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
 import { Table } from '@/ui/layout/table/components/Table';
 import { TableCell } from '@/ui/layout/table/components/TableCell';
 import { TableHeader } from '@/ui/layout/table/components/TableHeader';
@@ -34,7 +32,7 @@ import { TableRow } from '@/ui/layout/table/components/TableRow';
 import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
 
 const GRID_TEMPLATE_COLUMNS =
-  'minmax(0, 1.5fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr)';
+  'minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(0, 1.7fr) minmax(0, 0.9fr) minmax(0, 0.9fr)';
 
 const StyledSetupCard = styled.div`
   display: flex;
@@ -74,12 +72,12 @@ const getStatusColor = (
   }
 };
 
-const getRecordName = (linkHostname: string, domain: string): string => {
+const getRecordName = (hostname: string, domain: string): string => {
   const suffix = `.${domain}`;
 
-  return linkHostname.endsWith(suffix)
-    ? linkHostname.slice(0, -suffix.length)
-    : linkHostname;
+  return hostname.endsWith(suffix)
+    ? hostname.slice(0, -suffix.length)
+    : hostname;
 };
 
 export const SettingsWorkspaceLinkDomainsSection = () => {
@@ -87,13 +85,11 @@ export const SettingsWorkspaceLinkDomainsSection = () => {
   const { enqueueToast } = useToast();
   const { copyToClipboard } = useCopyToClipboard();
   const { linkDomains, loading } = useEmailingLinkDomains();
-  const { updateLinkDomain, verifyLinkDomain, updating, verifying } =
-    useEmailingLinkDomainMutations();
+  const { verifyLinkDomain, verifying } = useEmailingLinkDomainMutations();
 
   const [selectedDomainName, setSelectedDomainName] = useState<string | null>(
     null,
   );
-  const [hostnameDraft, setHostnameDraft] = useState('');
 
   const selectedDomain: EmailingLinkDomain | null =
     linkDomains.find((item) => item.domain === selectedDomainName) ?? null;
@@ -105,42 +101,9 @@ export const SettingsWorkspaceLinkDomainsSection = () => {
   };
 
   const handleToggleRow = (item: EmailingLinkDomain) => {
-    if (selectedDomainName === item.domain) {
-      setSelectedDomainName(null);
-      return;
-    }
-
-    setSelectedDomainName(item.domain);
-    setHostnameDraft(item.linkHostname);
-  };
-
-  const handleSave = async () => {
-    if (!isDefined(selectedDomain)) {
-      return;
-    }
-
-    try {
-      const result = await updateLinkDomain({
-        domain: selectedDomain.domain,
-        linkHostname: hostnameDraft,
-      });
-
-      if (isDefined(result.data?.updateEmailingLinkDomain)) {
-        setHostnameDraft(result.data.updateEmailingLinkDomain.linkHostname);
-        enqueueToast({
-          status: 'success',
-          children: t`Link domain saved`,
-        });
-      }
-    } catch (error) {
-      enqueueToast({
-        status: 'error',
-        children:
-          error instanceof Error
-            ? error.message
-            : t`Could not save link domain`,
-      });
-    }
+    setSelectedDomainName((current) =>
+      current === item.domain ? null : item.domain,
+    );
   };
 
   const handleVerify = async () => {
@@ -149,18 +112,6 @@ export const SettingsWorkspaceLinkDomainsSection = () => {
     }
 
     try {
-      const trimmedDraft = hostnameDraft.trim().toLowerCase();
-
-      if (
-        trimmedDraft.length > 0 &&
-        trimmedDraft !== selectedDomain.linkHostname.toLowerCase()
-      ) {
-        await updateLinkDomain({
-          domain: selectedDomain.domain,
-          linkHostname: trimmedDraft,
-        });
-      }
-
       const result = await verifyLinkDomain(selectedDomain.domain);
       const verification = result.data?.verifyEmailingLinkDomain;
 
@@ -181,25 +132,31 @@ export const SettingsWorkspaceLinkDomainsSection = () => {
     }
   };
 
+  const dnsHostnames = isDefined(selectedDomain)
+    ? [selectedDomain.trackingHostname, selectedDomain.unsubscribeHostname]
+    : [];
+
   return (
     <Section.Root>
       <Section.Header
         title={t`Link domains`}
-        description={t`Use each sending domain for unsubscribe and tracking links`}
+        description={t`Add DNS records for tracking and unsubscribe links on each sending domain`}
       />
       <Table>
         <TableRow gridTemplateColumns={GRID_TEMPLATE_COLUMNS}>
-          {[t`Domain`, t`Link domain`, t`Status`, t`Action`].map((title) => (
-            <TableHeader key={title}>
-              <TableHeaderText>{title}</TableHeaderText>
-            </TableHeader>
-          ))}
+          {[t`Domain`, t`Tracking`, t`Unsubscribe`, t`Status`, t`Action`].map(
+            (title) => (
+              <TableHeader key={title}>
+                <TableHeaderText>{title}</TableHeaderText>
+              </TableHeader>
+            ),
+          )}
         </TableRow>
         <CoreObjectTableBody>
           {!loading && linkDomains.length === 0 && (
             <StyledEmptyRow>
               <Text size="sm" color="tertiary">
-                {t`Connect a sending email address to configure its link domain.`}
+                {t`Connect a sending email address to view its DNS records.`}
               </Text>
             </StyledEmptyRow>
           )}
@@ -219,7 +176,13 @@ export const SettingsWorkspaceLinkDomainsSection = () => {
                   overflow="hidden"
                   color={themeCssVariables.font.color.secondary}
                 >
-                  <OverflowingTextWithTooltip text={item.linkHostname} />
+                  <OverflowingTextWithTooltip text={item.trackingHostname} />
+                </TableCell>
+                <TableCell
+                  overflow="hidden"
+                  color={themeCssVariables.font.color.secondary}
+                >
+                  <OverflowingTextWithTooltip text={item.unsubscribeHostname} />
                 </TableCell>
                 <TableCell>
                   <Status color={getStatusColor(item.status)}>
@@ -235,7 +198,7 @@ export const SettingsWorkspaceLinkDomainsSection = () => {
                       handleToggleRow(item);
                     }}
                   >
-                    {isSelected ? t`Close` : t`Configure`}
+                    {isSelected ? t`Close` : t`DNS records`}
                   </Button>
                 </TableCell>
               </CoreObjectTableRow>
@@ -247,55 +210,42 @@ export const SettingsWorkspaceLinkDomainsSection = () => {
       {isDefined(selectedDomain) && (
         <Card.Root>
           <StyledSetupCard>
-            <SettingsTextInput
-              instanceId={`link-domain-hostname-${selectedDomain.domain}`}
-              label={t`Link hostname`}
-              value={hostnameDraft}
-              onChange={setHostnameDraft}
-              placeholder={doNotTranslate(`links.${selectedDomain.domain}`)}
-              fullWidth
-            />
-            {isDefined(selectedDomain.dnsTargetHost) && (
-              <StyledDnsGrid>
-                <Text size="sm" color="tertiary">
-                  {t`CNAME`}
-                </Text>
-                <Text size="sm">
-                  {getRecordName(
-                    hostnameDraft || selectedDomain.linkHostname,
-                    selectedDomain.domain,
-                  )}{' '}
-                  → {selectedDomain.dnsTargetHost}
-                </Text>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  startIcon={<IconCopy />}
-                  onClick={() =>
-                    copyToClipboard(
-                      selectedDomain.dnsTargetHost ?? '',
-                      t`DNS target copied`,
-                    )
-                  }
-                >
-                  {t`Copy`}
-                </Button>
-              </StyledDnsGrid>
+            {isDefined(selectedDomain.dnsTargetHost) ? (
+              dnsHostnames.map((hostname) => (
+                <StyledDnsGrid key={hostname}>
+                  <Text size="sm" color="tertiary">
+                    {t`CNAME`}
+                  </Text>
+                  <Text size="sm">
+                    {getRecordName(hostname, selectedDomain.domain)} →{' '}
+                    {selectedDomain.dnsTargetHost}
+                  </Text>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    startIcon={<IconCopy />}
+                    onClick={() =>
+                      copyToClipboard(
+                        selectedDomain.dnsTargetHost ?? '',
+                        t`DNS target copied`,
+                      )
+                    }
+                  >
+                    {t`Copy`}
+                  </Button>
+                </StyledDnsGrid>
+              ))
+            ) : (
+              <Text size="sm" color="tertiary">
+                {t`Set SERVER_URL to display DNS record targets.`}
+              </Text>
             )}
             <StyledActionsRow>
               <Button
                 size="sm"
-                variant="outline"
-                disabled={updating || verifying}
-                onClick={handleSave}
-              >
-                {t`Save`}
-              </Button>
-              <Button
-                size="sm"
                 color="accent"
                 variant="solid"
-                disabled={updating || verifying}
+                disabled={verifying}
                 onClick={handleVerify}
               >
                 {t`Verify DNS`}

@@ -2,7 +2,6 @@ import { useMutation, useQuery } from '@apollo/client/react';
 
 import {
   GET_EMAILING_LINK_DOMAINS,
-  UPDATE_EMAILING_LINK_DOMAIN,
   VERIFY_EMAILING_LINK_DOMAIN,
 } from '@/settings/workspace/graphql/emailingLinkDomainOperations';
 
@@ -10,7 +9,8 @@ export type EmailingLinkDomainStatus = 'PENDING' | 'ACTIVE' | 'FAILED';
 
 export type EmailingLinkDomain = {
   domain: string;
-  linkHostname: string;
+  trackingHostname: string;
+  unsubscribeHostname: string;
   status: EmailingLinkDomainStatus;
   dnsTargetHost: string | null;
   verifiedAt: string | null;
@@ -19,10 +19,6 @@ export type EmailingLinkDomain = {
 
 type GetEmailingLinkDomainsResult = {
   emailingLinkDomains: EmailingLinkDomain[];
-};
-
-type UpdateEmailingLinkDomainResult = {
-  updateEmailingLinkDomain: EmailingLinkDomain;
 };
 
 type VerifyEmailingLinkDomainResult = {
@@ -46,21 +42,14 @@ export const useEmailingLinkDomains = () => {
 };
 
 export const useEmailingLinkDomainMutations = () => {
-  const [updateMutation, { loading: updating }] =
-    useMutation<UpdateEmailingLinkDomainResult>(UPDATE_EMAILING_LINK_DOMAIN, {
-      refetchQueries: [GET_EMAILING_LINK_DOMAINS],
-    });
   const [verifyMutation, { loading: verifying }] =
     useMutation<VerifyEmailingLinkDomainResult>(VERIFY_EMAILING_LINK_DOMAIN, {
       refetchQueries: [GET_EMAILING_LINK_DOMAINS],
     });
 
   return {
-    updateLinkDomain: (input: { domain: string; linkHostname: string }) =>
-      updateMutation({ variables: { input } }),
     verifyLinkDomain: (domain: string) =>
       verifyMutation({ variables: { domain } }),
-    updating,
     verifying,
   };
 };

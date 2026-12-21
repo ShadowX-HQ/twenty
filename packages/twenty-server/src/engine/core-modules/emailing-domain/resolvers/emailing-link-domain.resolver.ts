@@ -7,7 +7,6 @@ import { MetadataResolver } from 'src/engine/api/graphql/graphql-config/decorato
 import { AuthGraphqlApiExceptionFilter } from 'src/engine/core-modules/auth/filters/auth-graphql-api-exception.filter';
 import {
   EmailingLinkDomainDTO,
-  UpdateEmailingLinkDomainInput,
   VerifyEmailingLinkDomainResultDTO,
 } from 'src/engine/core-modules/emailing-domain/dtos/emailing-link-domain.dto';
 import { EmailingLinkDomainService } from 'src/engine/core-modules/emailing-domain/services/emailing-link-domain.service';
@@ -61,19 +60,6 @@ export class EmailingLinkDomainResolver {
     @AuthWorkspace() workspace: WorkspaceEntity,
   ): Promise<EmailingLinkDomainDTO[]> {
     return this.emailingLinkDomainService.listLinkDomains(workspace.id);
-  }
-
-  @Mutation(() => EmailingLinkDomainDTO)
-  @UseGuards(AccessPolicyGuard(LINK_DOMAIN_ADMIN_ACCESS_POLICY))
-  async updateEmailingLinkDomain(
-    @Args('input') input: UpdateEmailingLinkDomainInput,
-    @AuthWorkspace() workspace: WorkspaceEntity,
-  ): Promise<EmailingLinkDomainDTO> {
-    return this.emailingLinkDomainService.updateLinkDomain({
-      workspaceId: workspace.id,
-      domain: input.domain,
-      linkHostname: input.linkHostname,
-    });
   }
 
   @Mutation(() => VerifyEmailingLinkDomainResultDTO)

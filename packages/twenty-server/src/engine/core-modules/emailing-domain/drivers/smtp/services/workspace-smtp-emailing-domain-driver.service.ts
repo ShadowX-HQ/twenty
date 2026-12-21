@@ -35,7 +35,7 @@ export class WorkspaceSmtpEmailingDomainDriver implements EmailingDomainDriverIn
     input: EmailingDomainSendEmailRequest,
   ): Promise<EmailingDomainSendEmailResult> {
     const unsubscribeBaseUrl =
-      await this.emailingLinkDomainService.resolveRecipientLinksBaseUrl({
+      await this.emailingLinkDomainService.resolveUnsubscribeBaseUrl({
         workspaceId: input.workspaceId,
         senderDomain: input.domain,
       });
@@ -104,7 +104,7 @@ export class WorkspaceSmtpEmailingDomainDriver implements EmailingDomainDriverIn
     input: EmailingDomainSendEmailBatchRequest,
   ): Promise<EmailingDomainSendEmailBatchResult> {
     const unsubscribeBaseUrl =
-      await this.emailingLinkDomainService.resolveRecipientLinksBaseUrl({
+      await this.emailingLinkDomainService.resolveUnsubscribeBaseUrl({
         workspaceId: input.workspaceId,
         senderDomain: input.domain,
       });

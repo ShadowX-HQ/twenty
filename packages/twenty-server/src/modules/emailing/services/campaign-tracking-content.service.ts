@@ -119,11 +119,12 @@ export class CampaignTrackingContentService {
       return untracked;
     }
 
-    const baseUrl =
-      await this.emailingLinkDomainService.resolveRecipientLinksBaseUrl({
+    const baseUrl = await this.emailingLinkDomainService.resolveTrackingBaseUrl(
+      {
         workspaceId,
         senderDomain,
-      });
+      },
+    );
 
     if (!isDefined(baseUrl)) {
       return untracked;

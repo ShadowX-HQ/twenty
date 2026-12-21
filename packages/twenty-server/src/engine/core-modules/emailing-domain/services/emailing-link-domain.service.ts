@@ -9,9 +9,10 @@ import { promises as dns } from 'node:dns';
 
 import { isNonEmptyString } from '@sniptt/guards';
 import { getDomainFromEmail, isDefined } from 'twenty-shared/utils';
-import { In, Not, Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 
-import { RECIPIENT_LINKS_HOSTNAME_PREFIX } from 'src/engine/core-modules/emailing-domain/constants/recipient-links-hostname-prefix.constant';
+import { TRACKING_HOSTNAME_PREFIX } from 'src/engine/core-modules/emailing-domain/constants/tracking-hostname-prefix.constant';
+import { UNSUBSCRIBE_HOSTNAME_PREFIX } from 'src/engine/core-modules/emailing-domain/constants/unsubscribe-hostname-prefix.constant';
 import {
   type EmailingLinkDomainDTO,
   type VerifyEmailingLinkDomainResultDTO,
@@ -25,6 +26,23 @@ const HOSTNAME_PATTERN = /^(?=.{1,253}$)(?!-)[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
 
 const normalizeHost = (value: string): string =>
   value.trim().toLowerCase().replace(/\.+$/, '');
+
+const extractBaseDomain = (hostname: string): string | null => {
+  for (const prefix of [
+    TRACKING_HOSTNAME_PREFIX,
+    UNSUBSCRIBE_HOSTNAME_PREFIX,
+  ]) {
+    const label = `${prefix}.`;
+
+    if (hostname.startsWith(label)) {
+      const baseDomain = hostname.slice(label.length);
+
+      return HOSTNAME_PATTERN.test(baseDomain) ? baseDomain : null;
+    }
+  }
+
+  return null;
+};
 
 @Injectable()
 export class EmailingLinkDomainService {
@@ -86,94 +104,6 @@ export class EmailingLinkDomainService {
     );
   }
 
-  async updateLinkDomain({
-    workspaceId,
-    domain,
-    linkHostname,
-  }: {
-    workspaceId: string;
-    domain: string;
-    linkHostname: string;
-  }): Promise<EmailingLinkDomainDTO> {
-    const normalizedDomain = normalizeHost(domain);
-    const normalizedLinkHostname = normalizeHost(linkHostname);
-
-    if (
-      !HOSTNAME_PATTERN.test(normalizedDomain) ||
-      !HOSTNAME_PATTERN.test(normalizedLinkHostname) ||
-      !normalizedLinkHostname.endsWith(`.${normalizedDomain}`)
-    ) {
-      throw new BadRequestException(
-        `Link hostname must be a valid subdomain of ${normalizedDomain}`,
-      );
-    }
-
-    const existing = await this.emailingDomainRepository.findOne({
-      where: { domain: normalizedDomain },
-    });
-
-    if (isDefined(existing) && existing.workspaceId !== workspaceId) {
-      throw new ConflictException(
-        `Domain ${normalizedDomain} belongs to another workspace`,
-      );
-    }
-
-    const conflictingHostname = await this.emailingDomainRepository.findOne({
-      where: {
-        unsubscribeHostname: normalizedLinkHostname,
-        domain: Not(normalizedDomain),
-      },
-    });
-
-    if (isDefined(conflictingHostname)) {
-      throw new ConflictException(
-        `Link hostname ${normalizedLinkHostname} is already in use`,
-      );
-    }
-
-    const mailboxCount = await this.countMailboxesForDomain(
-      workspaceId,
-      normalizedDomain,
-    );
-
-    if (!isDefined(existing) && mailboxCount === 0) {
-      throw new BadRequestException(
-        `No connected mailbox uses domain ${normalizedDomain}`,
-      );
-    }
-
-    const hostnameChanged =
-      !isDefined(existing) ||
-      normalizeHost(existing.unsubscribeHostname ?? '') !==
-        normalizedLinkHostname;
-
-    const saved = isDefined(existing)
-      ? await this.emailingDomainRepository.save({
-          ...existing,
-          unsubscribeHostname: normalizedLinkHostname,
-          unsubscribeHostnameStatus: hostnameChanged
-            ? UnsubscribeHostnameStatus.PENDING
-            : (existing.unsubscribeHostnameStatus ??
-              UnsubscribeHostnameStatus.PENDING),
-          verifiedAt: hostnameChanged ? null : existing.verifiedAt,
-        })
-      : await this.emailingDomainRepository.save(
-          this.emailingDomainRepository.create({
-            workspaceId,
-            domain: normalizedDomain,
-            unsubscribeHostname: normalizedLinkHostname,
-            unsubscribeHostnameStatus: UnsubscribeHostnameStatus.PENDING,
-          }),
-        );
-
-    return this.toDto({
-      domain: normalizedDomain,
-      row: saved,
-      mailboxCount,
-      dnsTargetHost: this.getServerHostnameOrNull(),
-    });
-  }
-
   async verifyLinkDomain({
     workspaceId,
     domain,
@@ -183,6 +113,10 @@ export class EmailingLinkDomainService {
   }): Promise<VerifyEmailingLinkDomainResultDTO> {
     const normalizedDomain = normalizeHost(domain);
     const dnsTargetHost = this.getServerHostnameOrNull();
+
+    if (!HOSTNAME_PATTERN.test(normalizedDomain)) {
+      throw new BadRequestException(`Invalid domain ${normalizedDomain}`);
+    }
 
     if (!isNonEmptyString(dnsTargetHost)) {
       throw new BadRequestException(
@@ -211,34 +145,46 @@ export class EmailingLinkDomainService {
       );
     }
 
-    const linkHostname = normalizeHost(
-      row?.unsubscribeHostname ??
-        `${RECIPIENT_LINKS_HOSTNAME_PREFIX}.${normalizedDomain}`,
-    );
+    const trackingHostname = `${TRACKING_HOSTNAME_PREFIX}.${normalizedDomain}`;
+    const unsubscribeHostname = `${UNSUBSCRIBE_HOSTNAME_PREFIX}.${normalizedDomain}`;
 
     if (!isDefined(row)) {
       row = await this.emailingDomainRepository.save(
         this.emailingDomainRepository.create({
           workspaceId,
           domain: normalizedDomain,
-          unsubscribeHostname: linkHostname,
+          unsubscribeHostname,
           unsubscribeHostnameStatus: UnsubscribeHostnameStatus.PENDING,
         }),
       );
     }
 
-    const check = await this.checkDnsPointsToTarget({
-      linkHostname,
-      targetHost: dnsTargetHost,
-    });
+    const [trackingCheck, unsubscribeCheck] = await Promise.all([
+      this.checkDnsPointsToTarget({
+        hostname: trackingHostname,
+        targetHost: dnsTargetHost,
+      }),
+      this.checkDnsPointsToTarget({
+        hostname: unsubscribeHostname,
+        targetHost: dnsTargetHost,
+      }),
+    ]);
+
+    const isVerified = trackingCheck.isVerified && unsubscribeCheck.isVerified;
+    const message = isVerified
+      ? `Verified ${trackingHostname} and ${unsubscribeHostname} -> ${dnsTargetHost}`
+      : [
+          ...(trackingCheck.isVerified ? [] : [trackingCheck.message]),
+          ...(unsubscribeCheck.isVerified ? [] : [unsubscribeCheck.message]),
+        ].join(' ');
 
     const saved = await this.emailingDomainRepository.save({
       ...row,
-      unsubscribeHostname: linkHostname,
-      unsubscribeHostnameStatus: check.isVerified
+      unsubscribeHostname,
+      unsubscribeHostnameStatus: isVerified
         ? UnsubscribeHostnameStatus.ACTIVE
         : UnsubscribeHostnameStatus.FAILED,
-      verifiedAt: check.isVerified ? new Date() : null,
+      verifiedAt: isVerified ? new Date() : null,
     });
 
     return {
@@ -248,38 +194,37 @@ export class EmailingLinkDomainService {
         mailboxCount,
         dnsTargetHost,
       }),
-      isVerified: check.isVerified,
-      message: check.message,
+      isVerified,
+      message,
     };
   }
 
-  async resolveRecipientLinksBaseUrl({
+  async resolveTrackingBaseUrl({
     workspaceId,
     senderDomain,
   }: {
     workspaceId: string;
     senderDomain?: string | null;
   }): Promise<string | null> {
-    if (isNonEmptyString(senderDomain)) {
-      const normalizedDomain = normalizeHost(senderDomain);
-      const row = await this.emailingDomainRepository.findOne({
-        where: { workspaceId, domain: normalizedDomain },
-        select: {
-          unsubscribeHostname: true,
-          unsubscribeHostnameStatus: true,
-        },
-      });
+    return this.resolveHostBaseUrl({
+      workspaceId,
+      senderDomain,
+      prefix: TRACKING_HOSTNAME_PREFIX,
+    });
+  }
 
-      if (
-        isDefined(row) &&
-        row.unsubscribeHostnameStatus === UnsubscribeHostnameStatus.ACTIVE &&
-        isNonEmptyString(row.unsubscribeHostname)
-      ) {
-        return `https://${normalizeHost(row.unsubscribeHostname)}`;
-      }
-    }
-
-    return this.getServerOriginOrNull();
+  async resolveUnsubscribeBaseUrl({
+    workspaceId,
+    senderDomain,
+  }: {
+    workspaceId: string;
+    senderDomain?: string | null;
+  }): Promise<string | null> {
+    return this.resolveHostBaseUrl({
+      workspaceId,
+      senderDomain,
+      prefix: UNSUBSCRIBE_HOSTNAME_PREFIX,
+    });
   }
 
   async isKnownLinkHostname(hostname: string): Promise<boolean> {
@@ -289,9 +234,15 @@ export class EmailingLinkDomainService {
       return false;
     }
 
+    const baseDomain = extractBaseDomain(normalized);
+
+    if (!isNonEmptyString(baseDomain)) {
+      return false;
+    }
+
     return this.emailingDomainRepository.exists({
       where: {
-        unsubscribeHostname: normalized,
+        domain: baseDomain,
         unsubscribeHostnameStatus: In([
           UnsubscribeHostnameStatus.PENDING,
           UnsubscribeHostnameStatus.ACTIVE,
@@ -300,30 +251,57 @@ export class EmailingLinkDomainService {
     });
   }
 
+  private async resolveHostBaseUrl({
+    workspaceId,
+    senderDomain,
+    prefix,
+  }: {
+    workspaceId: string;
+    senderDomain?: string | null;
+    prefix: string;
+  }): Promise<string | null> {
+    if (isNonEmptyString(senderDomain)) {
+      const normalizedDomain = normalizeHost(senderDomain);
+      const isActive = await this.emailingDomainRepository.exists({
+        where: {
+          workspaceId,
+          domain: normalizedDomain,
+          unsubscribeHostnameStatus: UnsubscribeHostnameStatus.ACTIVE,
+        },
+      });
+
+      if (isActive) {
+        return `https://${prefix}.${normalizedDomain}`;
+      }
+    }
+
+    return this.getServerOriginOrNull();
+  }
+
   private async checkDnsPointsToTarget({
-    linkHostname,
+    hostname,
     targetHost,
   }: {
-    linkHostname: string;
+    hostname: string;
     targetHost: string;
   }): Promise<{ isVerified: boolean; message: string }> {
     const normalizedTarget = normalizeHost(targetHost);
 
     try {
       const cnames = await dns
-        .resolveCname(linkHostname)
+        .resolveCname(hostname)
         .then((records) => records.map(normalizeHost))
         .catch(() => [] as string[]);
 
       if (cnames.includes(normalizedTarget)) {
         return {
           isVerified: true,
-          message: `Verified CNAME ${linkHostname} -> ${normalizedTarget}`,
+          message: `Verified CNAME ${hostname} -> ${normalizedTarget}`,
         };
       }
 
       const [linkIps, targetIps] = await Promise.all([
-        this.resolveAllIps(linkHostname),
+        this.resolveAllIps(hostname),
         this.resolveAllIps(normalizedTarget),
       ]);
 
@@ -334,14 +312,14 @@ export class EmailingLinkDomainService {
       ) {
         return {
           isVerified: true,
-          message: `Verified ${linkHostname} resolves to ${normalizedTarget}`,
+          message: `Verified ${hostname} resolves to ${normalizedTarget}`,
         };
       }
 
       if (cnames.length === 0 && linkIps.length === 0) {
         return {
           isVerified: false,
-          message: `No DNS record found for ${linkHostname}. Add a CNAME pointing to ${normalizedTarget}.`,
+          message: `No DNS record found for ${hostname}. Add a CNAME pointing to ${normalizedTarget}.`,
         };
       }
 
@@ -349,12 +327,12 @@ export class EmailingLinkDomainService {
 
       return {
         isVerified: false,
-        message: `${linkHostname} currently points to ${found}, expected ${normalizedTarget}.`,
+        message: `${hostname} currently points to ${found}, expected ${normalizedTarget}.`,
       };
     } catch {
       return {
         isVerified: false,
-        message: `Could not verify DNS for ${linkHostname}. Add a CNAME pointing to ${normalizedTarget}.`,
+        message: `Could not verify DNS for ${hostname}. Add a CNAME pointing to ${normalizedTarget}.`,
       };
     }
   }
@@ -397,9 +375,8 @@ export class EmailingLinkDomainService {
   }): EmailingLinkDomainDTO {
     return {
       domain,
-      linkHostname:
-        row?.unsubscribeHostname ??
-        `${RECIPIENT_LINKS_HOSTNAME_PREFIX}.${domain}`,
+      trackingHostname: `${TRACKING_HOSTNAME_PREFIX}.${domain}`,
+      unsubscribeHostname: `${UNSUBSCRIBE_HOSTNAME_PREFIX}.${domain}`,
       status:
         row?.unsubscribeHostnameStatus ?? UnsubscribeHostnameStatus.PENDING,
       dnsTargetHost,

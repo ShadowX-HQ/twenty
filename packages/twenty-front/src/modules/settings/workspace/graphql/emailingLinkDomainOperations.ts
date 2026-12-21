@@ -3,7 +3,8 @@ import { gql } from '@apollo/client';
 const EMAILING_LINK_DOMAIN_FRAGMENT = gql`
   fragment EmailingLinkDomainFields on EmailingLinkDomain {
     domain
-    linkHostname
+    trackingHostname
+    unsubscribeHostname
     status
     dnsTargetHost
     verifiedAt
@@ -15,15 +16,6 @@ export const GET_EMAILING_LINK_DOMAINS = gql`
   ${EMAILING_LINK_DOMAIN_FRAGMENT}
   query GetEmailingLinkDomains {
     emailingLinkDomains {
-      ...EmailingLinkDomainFields
-    }
-  }
-`;
-
-export const UPDATE_EMAILING_LINK_DOMAIN = gql`
-  ${EMAILING_LINK_DOMAIN_FRAGMENT}
-  mutation UpdateEmailingLinkDomain($input: UpdateEmailingLinkDomainInput!) {
-    updateEmailingLinkDomain(input: $input) {
       ...EmailingLinkDomainFields
     }
   }

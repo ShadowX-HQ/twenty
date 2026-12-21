@@ -266,7 +266,8 @@ export const SettingsWorkspaceCommunicationGroupChannelDetail = () => {
 
                 return (
                   <Text size="sm" color="tertiary">
-                    {t`Link domain`}: {linkDomain.linkHostname} ·{' '}
+                    {t`Tracking`}: {linkDomain.trackingHostname} ·{' '}
+                    {t`Unsubscribe`}: {linkDomain.unsubscribeHostname} ·{' '}
                     {linkDomain.status === 'ACTIVE'
                       ? t`Active`
                       : linkDomain.status === 'FAILED'

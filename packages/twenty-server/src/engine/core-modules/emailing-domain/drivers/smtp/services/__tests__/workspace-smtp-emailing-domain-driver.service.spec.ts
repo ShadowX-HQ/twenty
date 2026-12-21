@@ -13,18 +13,20 @@ describe('WorkspaceSmtpEmailingDomainDriver', () => {
   const getClient = jest.fn();
   const addTo = jest.fn((email) => email);
   const addToBatch = jest.fn((batch) => batch);
-  const resolveRecipientLinksBaseUrl = jest.fn();
+  const resolveUnsubscribeBaseUrl = jest.fn();
 
   const driver = new WorkspaceSmtpEmailingDomainDriver(
     { getClient } as unknown as SmtpClientProvider,
     { addTo, addToBatch } as unknown as UnsubscribeContentService,
-    { resolveRecipientLinksBaseUrl } as unknown as EmailingLinkDomainService,
+    { resolveUnsubscribeBaseUrl } as unknown as EmailingLinkDomainService,
   );
 
   beforeEach(() => {
     jest.useRealTimers();
     jest.clearAllMocks();
-    resolveRecipientLinksBaseUrl.mockResolvedValue('https://links.example.com');
+    resolveUnsubscribeBaseUrl.mockResolvedValue(
+      'https://unsubscribe.example.com',
+    );
     getClient.mockResolvedValue({ sendMail, close });
     sendMail.mockResolvedValue({ messageId: '<smtp-msg-1@example.com>' });
   });
@@ -44,13 +46,13 @@ describe('WorkspaceSmtpEmailingDomainDriver', () => {
         html: '<p>HTML body</p>',
       });
 
-      expect(resolveRecipientLinksBaseUrl).toHaveBeenCalledWith({
+      expect(resolveUnsubscribeBaseUrl).toHaveBeenCalledWith({
         workspaceId: 'ws-1',
         senderDomain: 'example.com',
       });
       expect(addTo).toHaveBeenCalledWith(
         expect.objectContaining({ connectedAccountId: 'acc-1' }),
-        'https://links.example.com',
+        'https://unsubscribe.example.com',
       );
       expect(getClient).toHaveBeenCalledWith('acc-1');
       expect(sendMail).toHaveBeenCalledWith(

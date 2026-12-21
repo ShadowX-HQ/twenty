@@ -79,6 +79,7 @@ export const buildCampaignActivity = ({
           stepId,
           type,
           occurredAt,
+          detail: type === 'BOUNCED' ? (delivery.outcomeReason ?? null) : null,
         });
       }
     }

@@ -34,22 +34,10 @@ import { TableRow } from '@/ui/layout/table/components/TableRow';
 import { TableSkeletonRows } from '@/ui/layout/table/components/TableSkeletonRows';
 
 const GRID_TEMPLATE_COLUMNS =
-  'minmax(0, 2fr) minmax(0, 3fr) minmax(0, 2fr) minmax(0, 1fr)';
+  'minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, 2.5fr) minmax(0, 1.5fr) minmax(0, 1fr)';
 
 const StyledContainer = styled.div`
   padding: ${themeCssVariables.spacing[4]};
-`;
-
-const StyledActivityCell = styled.div`
-  align-items: center;
-  display: flex;
-  gap: ${themeCssVariables.spacing[2]};
-  min-width: 0;
-`;
-
-const StyledDetail = styled.div`
-  color: ${themeCssVariables.font.color.tertiary};
-  min-width: 0;
 `;
 
 const ACTIVITY_COLORS: Record<
@@ -150,17 +138,19 @@ export const CampaignActivityTab = ({ campaign }: CampaignActivityTabProps) => {
     <StyledContainer>
       <Table>
         <TableRow gridTemplateColumns={GRID_TEMPLATE_COLUMNS}>
-          {[t`Contact`, t`Activity`, t`Step`, t`When`].map((title) => (
-            <TableHeader key={title}>
-              <TableHeaderText>{title}</TableHeaderText>
-            </TableHeader>
-          ))}
+          {[t`Contact`, t`Activity`, t`Reason`, t`Step`, t`When`].map(
+            (title) => (
+              <TableHeader key={title}>
+                <TableHeaderText>{title}</TableHeaderText>
+              </TableHeader>
+            ),
+          )}
         </TableRow>
         <CoreObjectTableBody>
           {events.length === 0 && (
             <TableSkeletonRows
               gridTemplateColumns={GRID_TEMPLATE_COLUMNS}
-              columnCount={4}
+              columnCount={5}
             />
           )}
           {events.map((event) => {
@@ -196,18 +186,19 @@ export const CampaignActivityTab = ({ campaign }: CampaignActivityTabProps) => {
                   )}
                 </TableCell>
                 <TableCell overflow="hidden">
-                  <StyledActivityCell>
-                    <Tag color={ACTIVITY_COLORS[event.type]}>
-                      {activityLabels[event.type]}
-                    </Tag>
-                    {isDefined(event.detail) && (
-                      <StyledDetail>
-                        <OverflowingTextWithTooltip
-                          text={formatDetail(event.detail)}
-                        />
-                      </StyledDetail>
-                    )}
-                  </StyledActivityCell>
+                  <Tag color={ACTIVITY_COLORS[event.type]}>
+                    {activityLabels[event.type]}
+                  </Tag>
+                </TableCell>
+                <TableCell
+                  overflow="hidden"
+                  color={themeCssVariables.font.color.secondary}
+                >
+                  {isDefined(event.detail) && (
+                    <OverflowingTextWithTooltip
+                      text={formatDetail(event.detail)}
+                    />
+                  )}
                 </TableCell>
                 <TableCell overflow="hidden">
                   {isDefined(event.stepName) && (

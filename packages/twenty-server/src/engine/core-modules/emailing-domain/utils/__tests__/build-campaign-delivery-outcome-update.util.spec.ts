@@ -38,4 +38,33 @@ describe('buildCampaignDeliveryOutcomeUpdate', () => {
       expect(update).not.toHaveProperty('failureReason');
     }
   });
+
+  it('stores outcomeReason for failure outcomes but ignores it for delivered or soft bounces', () => {
+    expect(
+      buildCampaignDeliveryOutcomeUpdate({
+        outcome: CAMPAIGN_PROVIDER_OUTCOME.BOUNCED,
+        occurredAt,
+        outcomeReason: '550 5.1.1 no such user',
+      }),
+    ).toEqual({
+      bouncedAt: occurredAt,
+      outcomeReason: '550 5.1.1 no such user',
+    });
+
+    expect(
+      buildCampaignDeliveryOutcomeUpdate({
+        outcome: CAMPAIGN_PROVIDER_OUTCOME.DELIVERED,
+        occurredAt,
+        outcomeReason: '250 2.0.0 OK',
+      }),
+    ).toEqual({ deliveredAt: occurredAt });
+
+    expect(
+      buildCampaignDeliveryOutcomeUpdate({
+        outcome: CAMPAIGN_PROVIDER_OUTCOME.SOFT_BOUNCED,
+        occurredAt,
+        outcomeReason: '4.4.1 deferred',
+      }),
+    ).toEqual({});
+  });
 });

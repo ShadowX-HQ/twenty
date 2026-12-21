@@ -105,4 +105,26 @@ describe('buildCampaignActivity', () => {
       expect.objectContaining({ type: 'EXITED', detail: 'EXITED_REPLIED' }),
     ]);
   });
+
+  it('includes the outcome reason on bounced deliveries', () => {
+    const activity = buildCampaignActivity({
+      sequence,
+      enrollments: [],
+      deliveries: [
+        {
+          ...delivery,
+          bouncedAt: at(5),
+          outcomeReason: '550 5.7.1 blocked using Spamhaus',
+        },
+      ],
+      limit: 1,
+    });
+
+    expect(activity).toStrictEqual([
+      expect.objectContaining({
+        type: 'BOUNCED',
+        detail: '550 5.7.1 blocked using Spamhaus',
+      }),
+    ]);
+  });
 });

@@ -32,7 +32,7 @@ const API_KEY = 'valid-key';
 
 const PACKAGE_PATH = resolve(__dirname, '../../..');
 
-const TSX_PATH = resolve(PACKAGE_PATH, '../../node_modules/.bin/tsx');
+const TSX_PATH = resolve(PACKAGE_PATH, '../../node_modules/tsx/dist/cli.mjs');
 
 const startCliProcess = ({
   script,
@@ -42,8 +42,9 @@ const startCliProcess = ({
   args: string[];
 }) =>
   execa(
-    TSX_PATH,
+    process.execPath,
     [
+      TSX_PATH,
       '-e',
       `import { existsSync, readFileSync } from 'node:fs';
 import { runProxyHeaderCommandOrThrow } from './src/proxy-headers/run-proxy-header-command-or-throw.ts';
@@ -78,7 +79,10 @@ const server = await startTestServer((request, response) => {
 
 const otherServerUrl = server.url.replace('127.0.0.1', 'localhost');
 
-const quoteForShell = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
+const quoteForShell = (value: string) =>
+  process.platform === 'win32'
+    ? `"${value.replaceAll('"', '\\"')}"`
+    : `'${value.replaceAll("'", "'\\''")}'`;
 
 const createNodeCommand = ({
   script,
@@ -86,7 +90,10 @@ const createNodeCommand = ({
 }: {
   script: string;
   args?: string[];
-}) => [process.execPath, '-e', script, ...args].map(quoteForShell).join(' ');
+}) =>
+  [process.execPath, '-e', script.replace(/\r?\n/g, ' ').trim(), ...args]
+    .map(quoteForShell)
+    .join(' ');
 
 const COUNTING_TOKEN_SCRIPT = `
 const fs = require('node:fs');
@@ -159,6 +166,7 @@ describe('proxy headers', () => {
     proxy.signInUrl = PROXY_SIGN_IN_URL;
     server.requests.length = 0;
     vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
     vi.stubEnv('TWENTY_API_URL', '');
     vi.stubEnv('TWENTY_API_KEY', '');
     vi.stubEnv('TWENTY_REMOTE', '');
@@ -403,15 +411,14 @@ describe('proxy headers', () => {
   });
 
   it('saves a header command and clears it when given an empty value', async () => {
-    await login([
-      '--url',
-      server.url,
-      '--proxy-header-command',
-      `echo "cf-access-token: ${proxy.acceptedToken}"`,
-    ]);
+    const headerCommand = createNodeCommand({
+      script: `console.log('cf-access-token: ${proxy.acceptedToken}')`,
+    });
+
+    await login(['--url', server.url, '--proxy-header-command', headerCommand]);
 
     expect((await readConfigFile()).remotes.default.proxyHeaderCommand).toBe(
-      `echo "cf-access-token: ${proxy.acceptedToken}"`,
+      headerCommand,
     );
 
     await login([

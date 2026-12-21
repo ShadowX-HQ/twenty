@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { execFileSync, fork } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -12,19 +12,20 @@ const ENVIRONMENT = {
   ...process.env,
   NODE_PATH: '',
   NODE_OPTIONS: '',
-  PATH: `${dirname(process.execPath)}:${process.env.PATH}`,
+  PATH: `${dirname(process.execPath)}${delimiter}${process.env.PATH ?? process.env.Path ?? ''}`,
   TWENTY_API_URL: 'http://127.0.0.1:1',
   TWENTY_API_KEY: 'package-smoke-test',
   TWENTY_REMOTE: '',
 };
 
-const run = ({ command, commandArguments, workingDirectory }) =>
+const run = ({ command, commandArguments, workingDirectory, shell = false }) =>
   execFileSync(command, commandArguments, {
     cwd: workingDirectory,
     env: ENVIRONMENT,
     encoding: 'utf8',
     timeout: 120_000,
     stdio: ['ignore', 'pipe', 'pipe'],
+    shell,
   });
 
 await test('the workspace executable runs directly after a build', async () => {
@@ -32,8 +33,8 @@ await test('the workspace executable runs directly after a build', async () => {
     await readFile(join(PACKAGE_DIRECTORY, 'package.json'), 'utf8'),
   );
   const output = run({
-    command: join(PACKAGE_DIRECTORY, bin),
-    commandArguments: ['--help'],
+    command: process.execPath,
+    commandArguments: [join(PACKAGE_DIRECTORY, bin), '--help'],
     workingDirectory: WORKSPACE_DIRECTORY,
   });
 
@@ -55,6 +56,7 @@ await test('the packed CLI works outside the monorepo', async (context) => {
       command: 'yarn',
       commandArguments: ['workspace', 'twenty', 'pack', '--out', archive],
       workingDirectory: WORKSPACE_DIRECTORY,
+      shell: process.platform === 'win32',
     });
     run({
       command: 'npm',
@@ -66,14 +68,20 @@ await test('the packed CLI works outside the monorepo', async (context) => {
         archive,
       ],
       workingDirectory: installDirectory,
+      shell: process.platform === 'win32',
     });
 
-    const executable = join(installDirectory, 'node_modules/.bin/twenty');
     const installedPackage = join(installDirectory, 'node_modules/twenty');
+    const { bin: installedBin } = JSON.parse(
+      await readFile(join(installedPackage, 'package.json'), 'utf8'),
+    );
     const cli = (...commandArguments) =>
       run({
-        command: executable,
-        commandArguments,
+        command: process.execPath,
+        commandArguments: [
+          join(installedPackage, installedBin),
+          ...commandArguments,
+        ],
         workingDirectory: installDirectory,
       });
 

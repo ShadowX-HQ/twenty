@@ -128,7 +128,7 @@
       "cache": true,
       "options": {
         "cwd": "{projectRoot}",
-        "command": "cp .env.e2e-testing-server .env"
+        "command": "node -e \"require('fs').copyFileSync('.env.e2e-testing-server', '.env')\""
       }
     },
     "command": {
@@ -198,7 +198,7 @@
       "configurations": {
         "ci": {},
         "fix": {
-          "command": "npx oxlint --type-aware --fix -c .oxlintrc.json src/ test/ && npx oxfmt src/ test/"
+          "command": "node ../../scripts/nx-lint.mjs --fix --type-aware --config .oxlintrc.json -- src/ test/"
         }
       }
     },

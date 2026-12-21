@@ -49,7 +49,7 @@
       "configurations": {
         "ci": {},
         "fix": {
-          "command": "npx oxlint --fix -c .oxlintrc.json . && npx oxfmt ."
+          "command": "node ../../scripts/nx-lint.mjs --fix --config .oxlintrc.json -- ."
         }
       },
       "dependsOn": ["^build", "twenty-oxlint-rules:build"]

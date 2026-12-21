@@ -37,7 +37,12 @@
         "{workspaceRoot}/yarn.lock"
       ],
       "options": {
-        "command": "npx oxlint -c .oxlintrc.json . && (npx oxfmt --check . || (echo 'ERROR: oxfmt formatting check failed! Fix with: npx nx lint --configuration=fix' && false)) && node ../twenty-oxlint-rules/scripts/check-unlocalized-strings.mjs . src"
+        "cwd": "{projectRoot}",
+        "commands": [
+          "node ../../scripts/nx-lint.mjs --config .oxlintrc.json --fix-hint \"npx nx lint twenty-emails --configuration=fix\" -- .",
+          "node ../twenty-oxlint-rules/scripts/check-unlocalized-strings.mjs . src"
+        ],
+        "parallel": false
       }
     },
     "fmt": {

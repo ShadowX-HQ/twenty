@@ -8,7 +8,14 @@ const require = createRequire(import.meta.url);
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const SERVER_DIR = path.join(REPO_ROOT, 'packages', 'twenty-server');
 const FRONT_DIR = path.join(REPO_ROOT, 'packages', 'twenty-front');
-const NX_BIN = path.join(REPO_ROOT, 'node_modules', 'nx', 'bin', 'nx.js');
+const NX_BIN = path.join(
+  REPO_ROOT,
+  'node_modules',
+  'nx',
+  'dist',
+  'bin',
+  'nx.js',
+);
 const COPY_SDK_ASSETS_SCRIPT = path.join(
   SERVER_DIR,
   'scripts',
@@ -415,11 +422,36 @@ const main = async () => {
     process.exit(1);
   }
 
-  await syncDevDatabaseIfNeeded(serverEnv);
-
   const serverPort = Number(
     process.env.NODE_PORT || serverEnv.NODE_PORT || 3000,
   );
+  const frontEnv = readEnvFile(path.join(FRONT_DIR, '.env'));
+  const frontPort = Number(
+    process.env.REACT_APP_PORT || frontEnv.REACT_APP_PORT || 3001,
+  );
+
+  const [serverBusyV4, serverBusyV6, frontBusyV4, frontBusyV6] =
+    await Promise.all([
+      checkTcp('127.0.0.1', serverPort, 500),
+      checkTcp('::1', serverPort, 500),
+      checkTcp('127.0.0.1', frontPort, 500),
+      checkTcp('::1', frontPort, 500),
+    ]);
+
+  const busyPorts = [
+    serverBusyV4 || serverBusyV6 ? serverPort : null,
+    frontBusyV4 || frontBusyV6 ? frontPort : null,
+  ].filter(Boolean);
+
+  if (busyPorts.length > 0) {
+    console.error(
+      `[start-dev] Port(s) ${busyPorts.join(', ')} already in use. Stop the existing dev server before running yarn start.`,
+    );
+    process.exit(1);
+  }
+
+  await syncDevDatabaseIfNeeded(serverEnv);
+
   const healthUrl = `http://127.0.0.1:${serverPort}/healthz`;
   let shuttingDown = false;
   let appProcess;

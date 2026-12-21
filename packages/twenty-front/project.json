@@ -76,7 +76,7 @@
       },
       "configurations": {
         "fix": {
-          "command": "npx oxlint --type-aware --fix -c .oxlintrc.json src/ && npx oxfmt src/"
+          "command": "node ../../scripts/nx-lint.mjs --fix --type-aware --config .oxlintrc.json -- src/"
         }
       }
     },

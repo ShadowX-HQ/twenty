@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { PDL_COMPANY_REQUIRED_FIELD_OPTIONS } from 'src/constants/pdl-company-required-field-options';
 import { PDL_PERSON_REQUIRED_FIELD_OPTIONS } from 'src/constants/pdl-person-required-field-options';
 import { PDL_PERSON_REQUIRED_FIELDS_ENV_VAR_NAME } from 'src/constants/pdl-person-required-fields-env-var-name';
 import { PdlConfigError } from 'src/logic-functions/errors/pdl-config-error';
@@ -75,6 +76,25 @@ describe('resolveRequiredFields', () => {
     expect(() => resolveRequiredFields(CONFIGURATION)).toThrow(
       'Unsupported values: "job_title_level".',
     );
+  });
+
+  it('accepts the legacy Sex label for person required fields', () => {
+    expect(
+      resolveRequiredFields({
+        ...CONFIGURATION,
+        requiredFields: ['Sex', 'Gender'],
+      }),
+    ).toBe('sex');
+  });
+
+  it('rejects the legacy Sex label when the option is not supported', () => {
+    expect(() =>
+      resolveRequiredFields({
+        ...CONFIGURATION,
+        options: PDL_COMPANY_REQUIRED_FIELD_OPTIONS,
+        requiredFields: ['Sex'],
+      }),
+    ).toThrow(PdlInvalidInputError);
   });
 
   it('rejects unsupported workflow fields', () => {

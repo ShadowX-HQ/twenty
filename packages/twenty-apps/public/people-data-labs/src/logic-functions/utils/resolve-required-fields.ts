@@ -5,18 +5,10 @@ import { PdlInvalidInputError } from 'src/logic-functions/errors/pdl-invalid-inp
 import { toText } from 'src/logic-functions/utils/to-text';
 import { type RequiredFieldOption } from 'src/types/required-field-option';
 import { isDefined } from 'src/utils/is-defined';
+import { resolveRequiredFieldOptionValue } from 'src/utils/resolve-required-field-option-value';
 
 const INVALID_REQUIRED_FIELDS_MESSAGE =
   'Required fields must be a selection of supported output fields.';
-
-const toRequiredFieldName = ({
-  field,
-  options,
-}: {
-  field: unknown;
-  options: RequiredFieldOption[];
-}): string | undefined =>
-  options.find(({ label, value }) => field === value || field === label)?.value;
 
 const toRequiredFieldNames = ({
   fields,
@@ -27,7 +19,7 @@ const toRequiredFieldNames = ({
 }): string[] =>
   isArray(fields)
     ? fields
-        .map((field) => toRequiredFieldName({ field, options }))
+        .map((field) => resolveRequiredFieldOptionValue({ field, options }))
         .filter(isDefined)
     : [];
 
@@ -43,7 +35,7 @@ const findInvalidRequiredFieldsMessage = ({
   }
 
   const unsupportedFields = fields.filter(
-    (field) => !isDefined(toRequiredFieldName({ field, options })),
+    (field) => !isDefined(resolveRequiredFieldOptionValue({ field, options })),
   );
 
   if (unsupportedFields.length === 0) {

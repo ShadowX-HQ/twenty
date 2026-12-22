@@ -4,6 +4,7 @@ import { getApplicationVariable } from 'twenty-sdk/front-component';
 import { Field, Select } from 'twenty-ui/primitives/input';
 
 import { type RequiredFieldOption } from 'src/types/required-field-option';
+import { resolveRequiredFieldOptionValue } from 'src/utils/resolve-required-field-option-value';
 
 type PdlRequiredFieldsSelectProps = {
   label: string;
@@ -29,12 +30,7 @@ const readSavedFields = (
     return isArray(parsed)
       ? parsed
           .filter(isString)
-          .map(
-            (field) =>
-              options.find(
-                ({ label, value }) => field === value || field === label,
-              )?.value,
-          )
+          .map((field) => resolveRequiredFieldOptionValue({ field, options }))
           .filter(isString)
       : [];
   } catch {

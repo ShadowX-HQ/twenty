@@ -17,8 +17,8 @@ export default defineField({
     STANDARD_OBJECT_UNIVERSAL_IDENTIFIERS.person.universalIdentifier,
   type: FieldType.SELECT,
   name: 'pdlSex',
-  label: 'Sex',
-  description: 'Sex returned by People Data Labs.',
+  label: 'Gender',
+  description: 'Gender returned by People Data Labs.',
   icon: 'IconGenderBigender',
   isNullable: true,
   options: buildSelectOptions({

@@ -39,7 +39,7 @@ export const PDL_PERSON_REQUIRED_FIELD_OPTIONS = [
   { label: 'Profiles', value: 'profiles' },
   { label: 'Languages', value: 'languages' },
   { label: 'Name aliases', value: 'name_aliases' },
-  { label: 'Sex', value: 'sex' },
+  { label: 'Gender', value: 'sex' },
   { label: 'Birth year', value: 'birth_year' },
   { label: 'Birth date', value: 'birth_date' },
   { label: 'Location', value: 'location_name' },

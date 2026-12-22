@@ -1,3 +1,5 @@
+import 'twenty-ui/style.css';
+
 import styled from '@emotion/styled';
 import { themeCssVariables } from 'twenty-ui/theme';
 

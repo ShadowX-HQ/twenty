@@ -1,5 +1,5 @@
 import {
-  type DatabaseEventPayload,
+  type DatabaseEventBatchPayload,
   defineLogicFunction,
   type ObjectRecordCreateEvent,
 } from 'twenty-sdk/define';
@@ -10,26 +10,36 @@ import { type CompanyRecord } from 'src/utils/crm-client';
 import { getSiteOneConfig } from 'src/utils/siteone-config';
 import { toWebsiteUrl } from 'src/utils/website-url';
 
-type CompanyCreatedEvent = DatabaseEventPayload<
+type CompanyCreatedBatchEvent = DatabaseEventBatchPayload<
   ObjectRecordCreateEvent<CompanyRecord>
 >;
 
-const handler = async (event: CompanyCreatedEvent) => {
+const handler = async (batch: CompanyCreatedBatchEvent) => {
   if (!getSiteOneConfig().autoAudit) {
-    return { skipped: true, reason: 'Automatic audits are off.' };
+    return { skipped: true, reason: 'Automatic audits are off.', queued: 0 };
   }
 
-  const company = event.properties.after;
+  const companyIds = [
+    ...new Set(
+      batch.events.flatMap((event) => {
+        const company = event.properties.after;
 
-  if (!toWebsiteUrl(company?.domainName?.primaryLinkUrl)) {
-    return { skipped: true, reason: 'The company has no website.' };
+        if (!toWebsiteUrl(company?.domainName?.primaryLinkUrl)) {
+          return [];
+        }
+
+        return [company.id ?? event.recordId];
+      }),
+    ),
+  ];
+
+  if (companyIds.length === 0) {
+    return { skipped: true, reason: 'No companies have a website.', queued: 0 };
   }
 
-  const companyId = company.id ?? event.recordId;
+  const queued = await queueCompanyAudits(companyIds);
 
-  await queueCompanyAudits([companyId]);
-
-  return { queued: true, companyId };
+  return { queued };
 };
 
 export default defineLogicFunction({
@@ -40,6 +50,7 @@ export default defineLogicFunction({
   timeoutSeconds: 30,
   databaseEventTriggerSettings: {
     eventName: 'company.created',
+    batchMode: true,
   },
   handler,
 });

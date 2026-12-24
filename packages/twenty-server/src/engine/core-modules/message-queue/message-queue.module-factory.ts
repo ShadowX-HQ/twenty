@@ -24,6 +24,11 @@ export const messageQueueModuleFactory = async (
         options: {
           connection: redisClientService.getQueueClient(),
           prefix: redisClientService.getQueuePrefix(),
+          streams: {
+            events: {
+              maxLen: 1000,
+            },
+          },
         },
         metricsService,
         twentyConfigService,

@@ -16,6 +16,10 @@ const AUDIT_TIMEOUT_MS = Math.max(
   30_000,
   Number(process.env.AUDIT_TIMEOUT_MS ?? 120_000),
 );
+const CHROME_RECYCLE_EVERY = Math.max(
+  1,
+  Number(process.env.CHROME_RECYCLE_EVERY ?? 25),
+);
 const ALLOW_PRIVATE_TARGETS = process.env.ALLOW_PRIVATE_TARGETS === 'true';
 const ALLOW_UNAUTHENTICATED = process.env.ALLOW_UNAUTHENTICATED === 'true';
 const CATEGORY_IDS = {
@@ -30,6 +34,8 @@ const CHROME_FLAGS = [
   '--no-sandbox',
   '--disable-gpu',
   '--disable-dev-shm-usage',
+  '--disable-crash-reporter',
+  '--disable-breakpad',
   '--no-first-run',
   '--no-default-browser-check',
 ];
@@ -157,55 +163,177 @@ const trimResult = (lhr) => ({
   ),
 });
 
-const runAudit = async ({ url, strategy, categories, signal }) => {
+const idleChromes = [];
+const activeChromes = new Set();
+
+const killChrome = async (chrome) => {
+  try {
+    await chrome.kill();
+  } catch {
+    // Chrome already exited.
+  }
+};
+
+const isChromeAlive = (chrome) => {
+  try {
+    return (
+      chrome.process &&
+      chrome.process.exitCode === null &&
+      chrome.process.signalCode === null
+    );
+  } catch {
+    return false;
+  }
+};
+
+// Replace existing tabs with a fresh about:blank target so the prior site's heap and timers are dropped.
+const resetBrowserTabs = async (port) => {
+  try {
+    const listResponse = await fetch(`http://127.0.0.1:${port}/json/list`, {
+      signal: AbortSignal.timeout(2_000),
+    });
+    const targets = await listResponse.json();
+    const pages = targets.filter((target) => target.type === 'page');
+
+    let freshResponse = await fetch(
+      `http://127.0.0.1:${port}/json/new?about:blank`,
+      {
+        method: 'PUT',
+        signal: AbortSignal.timeout(2_000),
+      },
+    );
+
+    if (!freshResponse.ok) {
+      freshResponse = await fetch(
+        `http://127.0.0.1:${port}/json/new?about:blank`,
+        {
+          method: 'GET',
+          signal: AbortSignal.timeout(2_000),
+        },
+      );
+    }
+
+    if (!freshResponse.ok) {
+      return false;
+    }
+
+    for (const page of pages) {
+      await fetch(`http://127.0.0.1:${port}/json/close/${page.id}`, {
+        signal: AbortSignal.timeout(2_000),
+      }).catch(() => undefined);
+    }
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const acquireChrome = async () => {
+  while (idleChromes.length > 0) {
+    const entry = idleChromes.pop();
+
+    if (
+      isChromeAlive(entry.chrome) &&
+      (await resetBrowserTabs(entry.chrome.port))
+    ) {
+      activeChromes.add(entry.chrome);
+
+      return entry;
+    }
+
+    await killChrome(entry.chrome);
+  }
+
   const chrome = await chromeLauncher.launch({
     chromeFlags,
     chromePath: process.env.CHROME_PATH || undefined,
   });
+
+  activeChromes.add(chrome);
+
+  return { chrome, uses: 0 };
+};
+
+const releaseChrome = async (entry, { recycle }) => {
+  activeChromes.delete(entry.chrome);
+  entry.uses += 1;
+
+  if (
+    recycle ||
+    entry.uses >= CHROME_RECYCLE_EVERY ||
+    !isChromeAlive(entry.chrome)
+  ) {
+    await killChrome(entry.chrome);
+
+    return;
+  }
+
+  idleChromes.push(entry);
+};
+
+const runAudit = async ({ url, strategy, categories, signal }) => {
+  const entry = await acquireChrome();
   let timeout;
+  let onAbort;
+  let recycle = false;
 
   try {
+    if (signal.aborted) {
+      recycle = true;
+      throw new Error('The client disconnected.');
+    }
+
     const audit = lighthouse(
       url,
       {
-        port: chrome.port,
+        port: entry.chrome.port,
         output: 'json',
         logLevel: 'error',
         onlyCategories: categories,
       },
       strategy === 'desktop' ? desktopConfig : undefined,
     );
+    // Prevent orphaned rejections when timeout/abort kills Chrome mid-audit.
+    audit.catch(() => {});
+
     const stopped = new Promise((_, reject) => {
-      timeout = setTimeout(
-        () =>
-          reject(
-            new Error(
-              `The audit did not finish within ${AUDIT_TIMEOUT_MS / 1000} seconds.`,
-            ),
+      timeout = setTimeout(() => {
+        recycle = true;
+        reject(
+          new Error(
+            `The audit did not finish within ${AUDIT_TIMEOUT_MS / 1000} seconds.`,
           ),
-        AUDIT_TIMEOUT_MS,
-      );
-      const abort = () => reject(new Error('The client disconnected.'));
+        );
+      }, AUDIT_TIMEOUT_MS);
+      onAbort = () => {
+        recycle = true;
+        reject(new Error('The client disconnected.'));
+      };
 
       if (signal.aborted) {
-        abort();
+        onAbort();
+      } else {
+        signal.addEventListener('abort', onAbort, { once: true });
       }
-      signal.addEventListener('abort', abort, { once: true });
     });
     const result = await Promise.race([audit, stopped]);
 
     if (!result?.lhr) {
+      recycle = true;
       throw new Error('Lighthouse returned no result.');
     }
 
     return result.lhr;
+  } catch (error) {
+    recycle = true;
+    throw error;
   } finally {
     clearTimeout(timeout);
-    try {
-      await chrome.kill();
-    } catch {
-      // Chrome already exited.
+    if (onAbort) {
+      signal.removeEventListener('abort', onAbort);
     }
+    await releaseChrome(entry, { recycle });
   }
 };
 
@@ -354,8 +482,39 @@ server.listen(PORT, () => {
 
 const shutdown = () => {
   egressProxy?.close();
-  server.close(() => process.exit(0));
+  const chromesToKill = [
+    ...idleChromes.splice(0).map((entry) => entry.chrome),
+    ...activeChromes,
+  ];
+
+  activeChromes.clear();
+  const forceExit = setTimeout(() => process.exit(0), 5_000).unref();
+
+  void Promise.allSettled(chromesToKill.map((chrome) => killChrome(chrome))).finally(
+    () => {
+      server.close(() => {
+        clearTimeout(forceExit);
+        process.exit(0);
+      });
+      server.closeAllConnections?.();
+    },
+  );
 };
 
+const CDP_TEARDOWN_ERROR =
+  /Target closed|Session closed|Connection closed|Protocol error/i;
+
+process.on('unhandledRejection', (reason) => {
+  const message = reason instanceof Error ? reason.message : String(reason);
+
+  if (CDP_TEARDOWN_ERROR.test(message)) {
+    console.warn('Ignored Chrome teardown rejection:', message);
+
+    return;
+  }
+
+  console.error('Unhandled rejection in lighthouse runner:', reason);
+  process.exit(1);
+});
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

@@ -1,5 +1,5 @@
 import {
-  type DatabaseEventPayload,
+  type DatabaseEventBatchPayload,
   defineLogicFunction,
   type ObjectRecordUpdateEvent,
 } from 'twenty-sdk/define';
@@ -10,31 +10,41 @@ import { type CompanyRecord } from 'src/utils/crm-client';
 import { getLighthouseConfig } from 'src/utils/lighthouse-config';
 import { toWebsiteUrl } from 'src/utils/website-url';
 
-type CompanyUpdatedEvent = DatabaseEventPayload<
+type CompanyUpdatedBatchEvent = DatabaseEventBatchPayload<
   ObjectRecordUpdateEvent<CompanyRecord>
 >;
 
-const handler = async (event: CompanyUpdatedEvent) => {
+const handler = async (batch: CompanyUpdatedBatchEvent) => {
   if (!getLighthouseConfig().autoAudit) {
-    return { skipped: true, reason: 'Automatic audits are off.' };
+    return { skipped: true, reason: 'Automatic audits are off.', queued: 0 };
   }
 
-  const previousUrl = toWebsiteUrl(
-    event.properties.before?.domainName?.primaryLinkUrl,
-  );
-  const nextUrl = toWebsiteUrl(
-    event.properties.after?.domainName?.primaryLinkUrl,
-  );
+  const companyIds = [
+    ...new Set(
+      batch.events.flatMap((event) => {
+        const previousUrl = toWebsiteUrl(
+          event.properties.before?.domainName?.primaryLinkUrl,
+        );
+        const nextUrl = toWebsiteUrl(
+          event.properties.after?.domainName?.primaryLinkUrl,
+        );
 
-  if (nextUrl === null || nextUrl === previousUrl) {
-    return { skipped: true, reason: 'The website did not change.' };
+        if (nextUrl === null || nextUrl === previousUrl) {
+          return [];
+        }
+
+        return [event.properties.after?.id ?? event.recordId];
+      }),
+    ),
+  ];
+
+  if (companyIds.length === 0) {
+    return { skipped: true, reason: 'No websites changed.', queued: 0 };
   }
 
-  const companyId = event.properties.after?.id ?? event.recordId;
+  const queued = await queueCompanyAudits(companyIds);
 
-  await queueCompanyAudits([companyId]);
-
-  return { queued: true, companyId };
+  return { queued };
 };
 
 export default defineLogicFunction({
@@ -45,6 +55,7 @@ export default defineLogicFunction({
   databaseEventTriggerSettings: {
     eventName: 'company.updated',
     updatedFields: ['domainName'],
+    batchMode: true,
   },
   handler,
 });

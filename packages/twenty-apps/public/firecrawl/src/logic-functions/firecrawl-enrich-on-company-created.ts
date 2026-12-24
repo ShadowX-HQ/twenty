@@ -1,6 +1,6 @@
 import { isNonEmptyString } from '@sniptt/guards';
 import {
-  type DatabaseEventPayload,
+  type DatabaseEventBatchPayload,
   defineLogicFunction,
   type ObjectRecordCreateEvent,
 } from 'twenty-sdk/define';
@@ -10,26 +10,36 @@ import { queueCompanyEnrichment } from 'src/jobs/queue-enrichment';
 import { getAutomationSettings } from 'src/utils/automation-settings';
 import { type TwentyCompanyRecord } from 'src/utils/crm-client';
 
-type CompanyCreatedEvent = DatabaseEventPayload<
+type CompanyCreatedBatchEvent = DatabaseEventBatchPayload<
   ObjectRecordCreateEvent<TwentyCompanyRecord>
 >;
 
-const handler = async (event: CompanyCreatedEvent) => {
+const handler = async (batch: CompanyCreatedBatchEvent) => {
   if (!getAutomationSettings().autoEnrichOnCreate) {
-    return { skipped: true, reason: 'Automatic enrichment is off.' };
+    return { skipped: true, reason: 'Automatic enrichment is off.', queued: 0 };
   }
 
-  const company = event.properties.after;
+  const companyIds = [
+    ...new Set(
+      batch.events.flatMap((event) => {
+        const company = event.properties.after;
 
-  if (!isNonEmptyString(company?.domainName?.primaryLinkUrl?.trim())) {
-    return { skipped: true, reason: 'The company has no domain.' };
+        if (!isNonEmptyString(company?.domainName?.primaryLinkUrl?.trim())) {
+          return [];
+        }
+
+        return [company.id ?? event.recordId];
+      }),
+    ),
+  ];
+
+  if (companyIds.length === 0) {
+    return { skipped: true, reason: 'No companies have a domain.', queued: 0 };
   }
 
-  const companyId = company.id ?? event.recordId;
+  const queued = await queueCompanyEnrichment(companyIds);
 
-  await queueCompanyEnrichment([companyId]);
-
-  return { queued: true, companyId };
+  return { queued };
 };
 
 export default defineLogicFunction({
@@ -40,6 +50,7 @@ export default defineLogicFunction({
   timeoutSeconds: 30,
   databaseEventTriggerSettings: {
     eventName: 'company.created',
+    batchMode: true,
   },
   handler,
 });

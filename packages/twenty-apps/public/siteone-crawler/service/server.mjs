@@ -24,6 +24,7 @@ const RESULT_TTL_MS = Math.max(
   Number(process.env.RESULT_TTL_MS ?? 24 * 60 * 60_000),
 );
 const WORKERS = Math.max(1, Number(process.env.CRAWLER_WORKERS ?? 3));
+const CRAWLER_MEMORY_LIMIT = process.env.CRAWLER_MEMORY_LIMIT?.trim() || '512M';
 const MAX_REQUESTS_PER_SECOND = Math.max(
   1,
   Number(process.env.CRAWLER_MAX_REQS_PER_SEC ?? 5),
@@ -132,7 +133,7 @@ const runCrawler = (crawl, workDir, rawReportPath) =>
       '--http-cache-dir=off',
       '--hide-progress-bar',
       '--no-color',
-      '--memory-limit=1024M',
+      `--memory-limit=${CRAWLER_MEMORY_LIMIT}`,
       ...(egressProxy ? [`--proxy=${egressProxy.address}`] : []),
     ];
     const child = spawn(BIN, args, {

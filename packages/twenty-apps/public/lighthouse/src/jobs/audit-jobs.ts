@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { enqueueJobs, kv } from 'twenty-sdk/logic-function';
 
 import { auditCompany, toErrorMessage } from 'src/audit/audit-company';
@@ -19,15 +21,19 @@ export type AuditJobPayload =
   | { action: 'audit'; companyId: string; attempt?: number }
   | { action: 'audit-page'; filter: CompanySelectionFilter; after?: string };
 
-type QueueDispatchEntry = { id: string; dispatchedAt: number };
+type QueueDispatchEntry = { id: string; expiresAt: number };
 type QueueDispatchLease = { entries: QueueDispatchEntry[] };
+type QueueDispatchLock = { token: string; expiresAt: number };
 
 const MAX_JOBS_PER_CALL = 200;
 const MIN_BUFFERED_JOBS = 20;
+const MAX_BUFFERED_JOBS = 400;
 const BUFFER_MINUTES = 15;
 const ID_FILTER_CHUNK_SIZE = 50;
 const DISPATCH_LEASE_KEY = 'lighthouse:queued-dispatch-lease';
+const DISPATCH_LOCK_KEY = 'lighthouse:queued-dispatch-lock';
 const DISPATCH_LEASE_MS = 60 * 60_000;
+const DISPATCH_LOCK_TTL_MS = 2 * 60_000;
 const PAGE_JOB_RETRY_LIMIT = 2;
 const RETRY_DELAY_MS = 5 * 60_000;
 
@@ -40,9 +46,96 @@ const getQueueBufferSize = (auditsPerMinute: number): number =>
   auditsPerMinute > 0
     ? Math.min(
         Math.max(auditsPerMinute * BUFFER_MINUTES, MIN_BUFFERED_JOBS),
-        MAX_JOBS_PER_CALL,
+        MAX_BUFFERED_JOBS,
       )
-    : MAX_JOBS_PER_CALL;
+    : MAX_BUFFERED_JOBS;
+
+const mergeLeaseEntries = (
+  entries: QueueDispatchEntry[],
+  companyIds: string[],
+  expiresAt: number,
+  now: number,
+): QueueDispatchEntry[] => {
+  const byId = new Map<string, number>();
+
+  for (const entry of entries) {
+    if (entry.expiresAt > now) {
+      byId.set(entry.id, entry.expiresAt);
+    }
+  }
+
+  for (const id of companyIds) {
+    byId.set(id, Math.max(byId.get(id) ?? 0, expiresAt));
+  }
+
+  return [...byId.entries()].map(([id, entryExpiresAt]) => ({
+    id,
+    expiresAt: entryExpiresAt,
+  }));
+};
+
+const recordDispatchedIds = async (
+  companyIds: string[],
+  expiresAt: number,
+  now = Date.now(),
+): Promise<void> => {
+  if (companyIds.length === 0) {
+    return;
+  }
+
+  const lease = await kv.get<QueueDispatchLease>(DISPATCH_LEASE_KEY);
+  const entries = mergeLeaseEntries(
+    lease?.entries ?? [],
+    companyIds,
+    expiresAt,
+    now,
+  );
+
+  await kv.set(DISPATCH_LEASE_KEY, { entries });
+};
+
+const removeDispatchedIds = async (companyIds: string[]): Promise<void> => {
+  if (companyIds.length === 0) {
+    return;
+  }
+
+  const removed = new Set(companyIds);
+  const lease = await kv.get<QueueDispatchLease>(DISPATCH_LEASE_KEY);
+
+  await kv.set(DISPATCH_LEASE_KEY, {
+    entries: (lease?.entries ?? []).filter((entry) => !removed.has(entry.id)),
+  });
+};
+
+// Best-effort lock because the SDK KV store has no compare-and-swap operation.
+const acquireDrainLock = async (now: number): Promise<string | null> => {
+  const existing = await kv.get<QueueDispatchLock>(DISPATCH_LOCK_KEY);
+
+  if (existing && existing.expiresAt > now) {
+    return null;
+  }
+
+  const token = randomUUID();
+
+  await kv.set(DISPATCH_LOCK_KEY, {
+    token,
+    expiresAt: now + DISPATCH_LOCK_TTL_MS,
+  });
+
+  const confirmed = await kv.get<QueueDispatchLock>(DISPATCH_LOCK_KEY);
+
+  return confirmed?.token === token ? token : null;
+};
+
+const releaseDrainLock = async (token: string): Promise<void> => {
+  const current = await kv
+    .get<QueueDispatchLock>(DISPATCH_LOCK_KEY)
+    .catch(() => null);
+
+  if (current?.token === token) {
+    await kv.delete(DISPATCH_LOCK_KEY).catch(() => undefined);
+  }
+};
 
 const getStillQueuedIds = async (companyIds: string[]): Promise<Set<string>> => {
   const stillQueued = new Set<string>();
@@ -103,10 +196,20 @@ export const queueCompanyAudits = async (
       lighthouseStatus: 'QUEUED',
       lighthouseError: null,
     });
+    const now = Date.now();
+
+    await recordDispatchedIds(
+      companyIdsChunk,
+      now + DISPATCH_LEASE_MS,
+      now,
+    ).catch((error) => {
+      console.error('Lighthouse: could not record dispatch lease', error);
+    });
 
     try {
       await enqueueAuditIds(companyIdsChunk, auditsPerMinute);
     } catch (error) {
+      await removeDispatchedIds(companyIdsChunk).catch(() => undefined);
       await updateCompanies(companyIdsChunk, {
         lighthouseStatus: 'FAILED',
         lighthouseError: `The audit could not be queued: ${toErrorMessage(error)}`,
@@ -125,65 +228,85 @@ export const drainQueuedAudits = async ({
 }: {
   now?: number;
 } = {}): Promise<{ dispatched: number; inFlight: number }> => {
-  const { auditsPerMinute } = getLighthouseConfig();
-  const bufferSize = getQueueBufferSize(auditsPerMinute);
-  const lease = await kv
-    .get<QueueDispatchLease>(DISPATCH_LEASE_KEY)
-    .catch(() => null);
-  const freshEntries = (lease?.entries ?? []).filter(
-    (entry) => now - entry.dispatchedAt < DISPATCH_LEASE_MS,
-  );
-  const stillQueued =
-    freshEntries.length > 0
-      ? await getStillQueuedIds(freshEntries.map((entry) => entry.id))
-      : new Set<string>();
-  const activeEntries = freshEntries.filter((entry) =>
-    stillQueued.has(entry.id),
-  );
-  const activeIds = new Set(activeEntries.map((entry) => entry.id));
-  const openSlots = bufferSize - activeEntries.length;
+  const lockToken = await acquireDrainLock(now);
 
-  if (openSlots <= 0) {
-    await kv.set(DISPATCH_LEASE_KEY, { entries: activeEntries });
-
-    return { dispatched: 0, inFlight: activeEntries.length };
+  if (!lockToken) {
+    return { dispatched: 0, inFlight: 0 };
   }
-
-  const queued = await listRecords<CompanyRecord>('companies', {
-    filter: 'lighthouseStatus[eq]:"QUEUED"',
-    orderBy: 'updatedAt[AscNullsFirst]',
-    maxRecords: openSlots + activeEntries.length,
-  });
-  const candidateIds = queued
-    .map((company) => company.id)
-    .filter((id) => !activeIds.has(id))
-    .slice(0, openSlots);
-
-  if (candidateIds.length === 0) {
-    await kv.set(DISPATCH_LEASE_KEY, { entries: activeEntries });
-
-    return { dispatched: 0, inFlight: activeEntries.length };
-  }
-
-  const nextEntries: QueueDispatchEntry[] = [
-    ...activeEntries,
-    ...candidateIds.map((id) => ({ id, dispatchedAt: now })),
-  ];
-
-  // Record lease before enqueueing so overlapping drain runs do not double-dispatch.
-  await kv.set(DISPATCH_LEASE_KEY, { entries: nextEntries });
 
   try {
-    await enqueueAuditIds(candidateIds, auditsPerMinute);
-  } catch (error) {
-    await kv
-      .set(DISPATCH_LEASE_KEY, { entries: activeEntries })
-      .catch(() => undefined);
+    const { auditsPerMinute } = getLighthouseConfig();
+    const bufferSize = getQueueBufferSize(auditsPerMinute);
+    const lease = await kv.get<QueueDispatchLease>(DISPATCH_LEASE_KEY);
+    const freshEntries = (lease?.entries ?? []).filter(
+      (entry) => entry.expiresAt > now,
+    );
+    const stillQueued =
+      freshEntries.length > 0
+        ? await getStillQueuedIds(freshEntries.map((entry) => entry.id))
+        : new Set<string>();
+    const activeEntries = freshEntries.filter((entry) =>
+      stillQueued.has(entry.id),
+    );
+    const activeIds = new Set(activeEntries.map((entry) => entry.id));
+    const openSlots = bufferSize - activeEntries.length;
 
-    throw error;
+    if (openSlots <= 0) {
+      await kv.set(DISPATCH_LEASE_KEY, { entries: activeEntries });
+
+      return { dispatched: 0, inFlight: activeEntries.length };
+    }
+
+    const queued = await listRecords<CompanyRecord>('companies', {
+      filter: 'lighthouseStatus[eq]:"QUEUED"',
+      orderBy: 'updatedAt[AscNullsFirst]',
+      maxRecords: openSlots + activeEntries.length,
+    });
+    const candidateIds = queued
+      .map((company) => company.id)
+      .filter((id) => !activeIds.has(id))
+      .slice(0, openSlots);
+
+    if (candidateIds.length === 0) {
+      await kv.set(DISPATCH_LEASE_KEY, { entries: activeEntries });
+
+      return { dispatched: 0, inFlight: activeEntries.length };
+    }
+
+    const expiresAt = now + DISPATCH_LEASE_MS;
+    const dispatchedIds: string[] = [];
+
+    for (const idsChunk of chunk(candidateIds, MAX_JOBS_PER_CALL)) {
+      const entriesBeforeChunk = mergeLeaseEntries(
+        activeEntries,
+        dispatchedIds,
+        expiresAt,
+        now,
+      );
+
+      await kv.set(DISPATCH_LEASE_KEY, {
+        entries: mergeLeaseEntries(entriesBeforeChunk, idsChunk, expiresAt, now),
+      });
+
+      try {
+        await enqueueAuditIds(idsChunk, auditsPerMinute);
+        dispatchedIds.push(...idsChunk);
+      } catch (error) {
+        await kv
+          .set(DISPATCH_LEASE_KEY, { entries: entriesBeforeChunk })
+          .catch(() => undefined);
+
+        throw error;
+      }
+    }
+
+    return {
+      dispatched: dispatchedIds.length,
+      inFlight: activeEntries.length + dispatchedIds.length,
+    };
+  } finally {
+    await releaseDrainLock(lockToken);
   }
-
-  return { dispatched: candidateIds.length, inFlight: nextEntries.length };
 };
 
 export const queueAuditPage = async (
@@ -217,15 +340,28 @@ export const processAuditJob = async ({
     return { outcome: 'audit-failed', message: result.message };
   }
 
+  const delayMs = RETRY_DELAY_MS * attempt;
+  const now = Date.now();
+
+  await recordDispatchedIds(
+    [companyId],
+    now + delayMs + DISPATCH_LEASE_MS,
+    now,
+  ).catch((error) => {
+    console.error('Lighthouse: could not extend retry dispatch lease', error);
+  });
+
   try {
     await enqueueJobs({
       logicFunctionUniversalIdentifier: LOGIC_FUNCTION_IDS.processJob,
       jobs: [{ payload: { action: 'audit', companyId, attempt: attempt + 1 } }],
-      delayMs: RETRY_DELAY_MS * attempt,
+      delayMs,
     });
 
     return { outcome: 'audit-retry-queued', message: result.message, attempt };
   } catch (error) {
+    await removeDispatchedIds([companyId]).catch(() => undefined);
+
     const message = `${result.message} The retry could not be queued: ${toErrorMessage(error)}`;
 
     await updateCompany(companyId, {

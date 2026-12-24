@@ -12,6 +12,7 @@ export default defineLogicFunction({
   retryLimit: 0,
   cronTriggerSettings: {
     pattern: '*/10 * * * *',
+    spreadMs: 60_000,
   },
   handler: () => drainQueuedAudits(),
 });

@@ -1,7 +1,7 @@
 import { defineLogicFunction } from 'twenty-sdk/define';
 
 import { LOGIC_FUNCTION_IDS } from 'src/constants/universal-identifiers';
-import { queueCompanyAudits } from 'src/jobs/audit-jobs';
+import { drainQueuedAudits, markCompaniesQueued } from 'src/jobs/audit-jobs';
 import {
   type CompanyRecord,
   listRecords,
@@ -63,7 +63,15 @@ const refreshStaleAudits = async (now: Date): Promise<number> => {
     maxRecords: refreshesPerDay,
   });
 
-  return queueCompanyAudits(stale.map((company) => company.id));
+  const queued = await markCompaniesQueued(stale.map((company) => company.id));
+
+  if (queued > 0) {
+    await drainQueuedAudits().catch((error) => {
+      console.error('SiteOne: could not drain refreshed audits', error);
+    });
+  }
+
+  return queued;
 };
 
 const handler = async () => {

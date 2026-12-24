@@ -19,6 +19,8 @@ vi.mock('src/enrichment/enrich-company', () => ({
 }));
 
 import { queueCompanyOperationPage } from 'src/jobs/company-operations';
+import enrichOnCompanyCreated from 'src/logic-functions/firecrawl-enrich-on-company-created';
+import enrichOnCompanyDomainUpdated from 'src/logic-functions/firecrawl-enrich-on-company-domain-updated';
 import { readCompanySelection } from 'src/utils/company-selection';
 
 const page = (ids: string[], endCursor?: string) => ({
@@ -113,5 +115,67 @@ describe('queueCompanyOperationPage', () => {
       max: 6,
       durationMs: 60_000,
     });
+  });
+});
+
+describe('batch company enrichment triggers', () => {
+  beforeEach(() => {
+    query.mockReset();
+    enqueueJobs.mockReset();
+    process.env.FIRECRAWL_AUTO_ENRICH_ON_CREATE = 'true';
+  });
+
+  it('deduplicates created companies with domains', async () => {
+    expect(enrichOnCompanyCreated.config.databaseEventTriggerSettings?.batchMode).toBe(
+      true,
+    );
+
+    const result = await enrichOnCompanyCreated.config.handler({
+      events: [
+        {
+          recordId: 'c1',
+          properties: { after: { id: 'c1', domainName: { primaryLinkUrl: 'acme.com' } } },
+        },
+        {
+          recordId: 'c1',
+          properties: { after: { id: 'c1', domainName: { primaryLinkUrl: 'acme.com' } } },
+        },
+        {
+          recordId: 'c2',
+          properties: { after: { id: 'c2', domainName: { primaryLinkUrl: '' } } },
+        },
+      ],
+    } as never, {} as never);
+
+    expect(result).toEqual({ queued: 1 });
+    expect(enqueuedPayloads()).toEqual([{ action: 'enrich', companyId: 'c1' }]);
+  });
+
+  it('queues only companies whose host changed', async () => {
+    expect(
+      enrichOnCompanyDomainUpdated.config.databaseEventTriggerSettings?.batchMode,
+    ).toBe(true);
+
+    const result = await enrichOnCompanyDomainUpdated.config.handler({
+      events: [
+        {
+          recordId: 'c1',
+          properties: {
+            before: { id: 'c1', domainName: { primaryLinkUrl: 'https://acme.com/a' } },
+            after: { id: 'c1', domainName: { primaryLinkUrl: 'https://acme.com/b' } },
+          },
+        },
+        {
+          recordId: 'c2',
+          properties: {
+            before: { id: 'c2', domainName: { primaryLinkUrl: 'https://old.com' } },
+            after: { id: 'c2', domainName: { primaryLinkUrl: 'https://new.com' } },
+          },
+        },
+      ],
+    } as never, {} as never);
+
+    expect(result).toEqual({ queued: 1 });
+    expect(enqueuedPayloads()).toEqual([{ action: 'enrich', companyId: 'c2' }]);
   });
 });

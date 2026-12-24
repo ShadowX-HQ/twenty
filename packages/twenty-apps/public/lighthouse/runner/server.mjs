@@ -16,6 +16,10 @@ const AUDIT_TIMEOUT_MS = Math.max(
   30_000,
   Number(process.env.AUDIT_TIMEOUT_MS ?? 120_000),
 );
+const CHROME_RECYCLE_EVERY = Math.max(
+  1,
+  Number(process.env.CHROME_RECYCLE_EVERY ?? 25),
+);
 const ALLOW_PRIVATE_TARGETS = process.env.ALLOW_PRIVATE_TARGETS === 'true';
 const ALLOW_UNAUTHENTICATED = process.env.ALLOW_UNAUTHENTICATED === 'true';
 const CATEGORY_IDS = {
@@ -30,6 +34,8 @@ const CHROME_FLAGS = [
   '--no-sandbox',
   '--disable-gpu',
   '--disable-dev-shm-usage',
+  '--disable-crash-reporter',
+  '--disable-breakpad',
   '--no-first-run',
   '--no-default-browser-check',
 ];
@@ -157,55 +163,136 @@ const trimResult = (lhr) => ({
   ),
 });
 
-const runAudit = async ({ url, strategy, categories, signal }) => {
+const idleChromes = [];
+
+const killChrome = async (chrome) => {
+  try {
+    await chrome.kill();
+  } catch {
+    // Chrome already exited.
+  }
+};
+
+const isChromeAlive = (chrome) => {
+  try {
+    return chrome.process && chrome.process.exitCode === null;
+  } catch {
+    return false;
+  }
+};
+
+const closeExtraTabs = async (port) => {
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/json/list`, {
+      signal: AbortSignal.timeout(2_000),
+    });
+    const targets = await response.json();
+    const pages = targets.filter((target) => target.type === 'page');
+
+    for (const page of pages.slice(1)) {
+      await fetch(`http://127.0.0.1:${port}/json/close/${page.id}`, {
+        signal: AbortSignal.timeout(2_000),
+      }).catch(() => undefined);
+    }
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const acquireChrome = async () => {
+  while (idleChromes.length > 0) {
+    const entry = idleChromes.pop();
+
+    if (isChromeAlive(entry.chrome) && (await closeExtraTabs(entry.chrome.port))) {
+      return entry;
+    }
+
+    await killChrome(entry.chrome);
+  }
+
   const chrome = await chromeLauncher.launch({
     chromeFlags,
     chromePath: process.env.CHROME_PATH || undefined,
   });
+
+  return { chrome, uses: 0 };
+};
+
+const releaseChrome = async (entry, { recycle }) => {
+  entry.uses += 1;
+
+  if (
+    recycle ||
+    entry.uses >= CHROME_RECYCLE_EVERY ||
+    !isChromeAlive(entry.chrome)
+  ) {
+    await killChrome(entry.chrome);
+
+    return;
+  }
+
+  idleChromes.push(entry);
+};
+
+const runAudit = async ({ url, strategy, categories, signal }) => {
+  const entry = await acquireChrome();
   let timeout;
+  let onAbort;
+  let recycle = false;
 
   try {
     const audit = lighthouse(
       url,
       {
-        port: chrome.port,
+        port: entry.chrome.port,
         output: 'json',
         logLevel: 'error',
         onlyCategories: categories,
       },
       strategy === 'desktop' ? desktopConfig : undefined,
     );
+    // Prevent orphaned rejections when timeout/abort kills Chrome mid-audit.
+    audit.catch(() => {});
+
     const stopped = new Promise((_, reject) => {
-      timeout = setTimeout(
-        () =>
-          reject(
-            new Error(
-              `The audit did not finish within ${AUDIT_TIMEOUT_MS / 1000} seconds.`,
-            ),
+      timeout = setTimeout(() => {
+        recycle = true;
+        reject(
+          new Error(
+            `The audit did not finish within ${AUDIT_TIMEOUT_MS / 1000} seconds.`,
           ),
-        AUDIT_TIMEOUT_MS,
-      );
-      const abort = () => reject(new Error('The client disconnected.'));
+        );
+      }, AUDIT_TIMEOUT_MS);
+      onAbort = () => {
+        recycle = true;
+        reject(new Error('The client disconnected.'));
+      };
 
       if (signal.aborted) {
-        abort();
+        onAbort();
+      } else {
+        signal.addEventListener('abort', onAbort, { once: true });
       }
-      signal.addEventListener('abort', abort, { once: true });
     });
     const result = await Promise.race([audit, stopped]);
 
     if (!result?.lhr) {
+      recycle = true;
       throw new Error('Lighthouse returned no result.');
     }
 
     return result.lhr;
+  } catch (error) {
+    recycle = true;
+    throw error;
   } finally {
     clearTimeout(timeout);
-    try {
-      await chrome.kill();
-    } catch {
-      // Chrome already exited.
+    if (onAbort) {
+      signal.removeEventListener('abort', onAbort);
     }
+    await releaseChrome(entry, { recycle });
   }
 };
 
@@ -354,8 +441,13 @@ server.listen(PORT, () => {
 
 const shutdown = () => {
   egressProxy?.close();
-  server.close(() => process.exit(0));
+  void Promise.allSettled(
+    idleChromes.splice(0).map((entry) => killChrome(entry.chrome)),
+  ).finally(() => server.close(() => process.exit(0)));
 };
 
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled rejection in lighthouse runner:', reason);
+});
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

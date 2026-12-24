@@ -75,6 +75,7 @@ export const LOGIC_FUNCTION_IDS = {
   auditOnCompanyCreated: '08bdc659-9f9e-473f-855a-0910fb260650',
   auditOnCompanyDomainUpdated: 'ea8ae7f7-0247-4330-86cf-785a9bb7e1e5',
   dailyRefresh: '491383dd-22df-4b3c-9966-eccc4af8e576',
+  queueDrain: '71192a00-9b50-40dc-9611-4ce28c3dfc8a',
 } as const;
 
 export const ROUTE_PATHS = {

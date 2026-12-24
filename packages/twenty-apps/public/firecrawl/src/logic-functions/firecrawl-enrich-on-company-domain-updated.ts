@@ -1,6 +1,6 @@
 import { isNonEmptyString } from '@sniptt/guards';
 import {
-  type DatabaseEventPayload,
+  type DatabaseEventBatchPayload,
   defineLogicFunction,
   type ObjectRecordUpdateEvent,
 } from 'twenty-sdk/define';
@@ -11,7 +11,7 @@ import { getAutomationSettings } from 'src/utils/automation-settings';
 import { type TwentyCompanyRecord } from 'src/utils/crm-client';
 import { getSiteHost } from 'src/utils/key-pages';
 
-type CompanyUpdatedEvent = DatabaseEventPayload<
+type CompanyUpdatedBatchEvent = DatabaseEventBatchPayload<
   ObjectRecordUpdateEvent<TwentyCompanyRecord>
 >;
 
@@ -21,23 +21,33 @@ const getHost = (company: TwentyCompanyRecord | undefined): string | null => {
   return isNonEmptyString(url) ? getSiteHost(url) : null;
 };
 
-const handler = async (event: CompanyUpdatedEvent) => {
+const handler = async (batch: CompanyUpdatedBatchEvent) => {
   if (!getAutomationSettings().autoEnrichOnCreate) {
-    return { skipped: true, reason: 'Automatic enrichment is off.' };
+    return { skipped: true, reason: 'Automatic enrichment is off.', queued: 0 };
   }
 
-  const previousHost = getHost(event.properties.before);
-  const nextHost = getHost(event.properties.after);
+  const companyIds = [
+    ...new Set(
+      batch.events.flatMap((event) => {
+        const previousHost = getHost(event.properties.before);
+        const nextHost = getHost(event.properties.after);
 
-  if (nextHost === null || nextHost === previousHost) {
-    return { skipped: true, reason: 'The website did not change.' };
+        if (nextHost === null || nextHost === previousHost) {
+          return [];
+        }
+
+        return [event.properties.after?.id ?? event.recordId];
+      }),
+    ),
+  ];
+
+  if (companyIds.length === 0) {
+    return { skipped: true, reason: 'No websites changed.', queued: 0 };
   }
 
-  const companyId = event.properties.after?.id ?? event.recordId;
+  const queued = await queueCompanyEnrichment(companyIds);
 
-  await queueCompanyEnrichment([companyId]);
-
-  return { queued: true, companyId };
+  return { queued };
 };
 
 export default defineLogicFunction({
@@ -48,6 +58,7 @@ export default defineLogicFunction({
   databaseEventTriggerSettings: {
     eventName: 'company.updated',
     updatedFields: ['domainName'],
+    batchMode: true,
   },
   handler,
 });

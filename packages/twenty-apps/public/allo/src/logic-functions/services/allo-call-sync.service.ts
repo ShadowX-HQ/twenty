@@ -50,12 +50,7 @@ export class AlloCallSyncService {
   }): Promise<AlloCallSyncResult & { personName: string | null }> {
     const callId = getAlloCallId(call.id);
 
-    if (
-      await this.doesCallMatchOrThrow({
-        id: { eq: callId },
-        deletedAt: { is: 'NOT_NULL' },
-      })
-    ) {
+    if (await this.isCallTrashedOrThrow(call.id)) {
       return {
         outcome: 'SKIPPED_DELETED',
         createdParticipantCount: 0,
@@ -94,22 +89,20 @@ export class AlloCallSyncService {
     });
 
     const createdParticipantCount =
-      await this.callChildRecordsService.createMissingRecordsOrThrow({
-        collection: 'callParticipants',
-        records: buildAlloCallParticipants({
+      await this.callChildRecordsService.createMissingCallParticipantsOrThrow(
+        buildAlloCallParticipants({
           call,
           callId,
           personId,
           workspaceMemberId,
         }),
-      });
+      );
     const createdTargetCount = isDefined(personId)
-      ? await this.callChildRecordsService.createMissingRecordsOrThrow({
-          collection: 'callTargets',
-          records: await this.callChildRecordsService.buildCallTargetsOrThrow({
+      ? await this.callChildRecordsService.createMissingCallTargetsOrThrow(
+          await this.callChildRecordsService.buildCallTargetsOrThrow({
             callIdsByPersonId: new Map([[personId, [callId]]]),
           }),
-        })
+        )
       : 0;
 
     return {
@@ -196,6 +189,13 @@ export class AlloCallSyncService {
     }
   }
 
+  async isCallTrashedOrThrow(alloCallId: string): Promise<boolean> {
+    return this.doesCallMatchOrThrow({
+      id: { eq: getAlloCallId(alloCallId) },
+      deletedAt: { is: 'NOT_NULL' },
+    });
+  }
+
   private async doesCallMatchOrThrow(filter: CallFilter): Promise<boolean> {
     const { calls } = await this.coreApiClient.query({
       calls: {
@@ -205,7 +205,9 @@ export class AlloCallSyncService {
     });
 
     if (!isDefined(calls)) {
-      throw new Error('Calls query returned no connection');
+      throw new AlloSyncError({
+        message: 'Calls query returned no connection',
+      });
     }
 
     return isNonEmptyArray(calls.edges);

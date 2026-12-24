@@ -116,7 +116,7 @@ export class BillingApplicationProductService {
         }
 
         const quantity = computeApplicationPriceQuantity({
-          per: declaredPrice.price.per,
+          price: declaredPrice.price,
           workspaceMemberCount,
           connectedAccountCount:
             (connectedAccountCountByApplicationId.get(
@@ -128,7 +128,20 @@ export class BillingApplicationProductService {
               : 0),
         });
 
-        return quantity > 0 ? [{ billingProduct, quantity }] : [];
+        if (quantity <= 0) {
+          return [];
+        }
+
+        return [
+          {
+            applicationUniversalIdentifier:
+              declaredPrice.applicationUniversalIdentifier,
+            applicationPriceUniversalIdentifier:
+              declaredPrice.price.universalIdentifier,
+            billingProduct,
+            quantity,
+          },
+        ];
       },
     );
   }

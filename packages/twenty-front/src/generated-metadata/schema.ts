@@ -628,11 +628,31 @@ export type ApplicationAuthorization = {
   workspaceId: Scalars['UUID']['output'];
 };
 
+export type ApplicationBillingOperationAmount = {
+  __typename?: 'ApplicationBillingOperationAmount';
+  creditsPerUnitMicro?: Maybe<Scalars['Int']['output']>;
+  label: Scalars['String']['output'];
+  operation: Scalars['String']['output'];
+  status: ApplicationBillingOperationAmountStatus;
+};
+
+export type ApplicationBillingOperationAmountInput = {
+  creditsPerUnitMicro: Scalars['Int']['input'];
+  operation: Scalars['String']['input'];
+};
+
+export enum ApplicationBillingOperationAmountStatus {
+  DECLARED = 'DECLARED',
+  PENDING = 'PENDING',
+  RETIRED = 'RETIRED'
+}
+
 export type ApplicationBillingPrice = {
   __typename?: 'ApplicationBillingPrice';
   amountCents: Scalars['Int']['output'];
   billingPeriod: ApplicationBillingPricePeriod;
   currency: ApplicationBillingPriceCurrency;
+  freeQuantity?: Maybe<Scalars['Int']['output']>;
   label: Scalars['String']['output'];
   per?: Maybe<ApplicationBillingPriceUnit>;
   type: ApplicationBillingPriceType;
@@ -991,6 +1011,8 @@ export type ApplicationPreferences = {
 
 export type ApplicationRegistration = {
   __typename?: 'ApplicationRegistration';
+  billingOperationAmounts: Array<ApplicationBillingOperationAmount>;
+  billingPrices: Array<ApplicationBillingPrice>;
   createdAt: Scalars['DateTime']['output'];
   galleryImagesUrls: Array<Scalars['String']['output']>;
   id: Scalars['UUID']['output'];
@@ -1248,6 +1270,7 @@ export type Billing = {
   __typename?: 'Billing';
   billingUrl?: Maybe<Scalars['String']['output']>;
   isBillingEnabled: Scalars['Boolean']['output'];
+  sellablePlanKeys: Array<BillingPlanKey>;
   stripePublishableKey?: Maybe<Scalars['String']['output']>;
   trialPeriods: Array<BillingTrialPeriod>;
 };
@@ -1304,6 +1327,7 @@ export type BillingEntitlement = {
 export enum BillingEntitlementKey {
   AUDIT_LOGS = 'AUDIT_LOGS',
   CUSTOM_DOMAIN = 'CUSTOM_DOMAIN',
+  CUSTOM_INDEXES = 'CUSTOM_INDEXES',
   CUSTOM_ROLES = 'CUSTOM_ROLES',
   RECORD_SHARING = 'RECORD_SHARING',
   RLS = 'RLS',
@@ -1347,7 +1371,9 @@ export type BillingPlan = {
 /** The different billing plans available */
 export enum BillingPlanKey {
   ENTERPRISE = 'ENTERPRISE',
+  ENTERPRISE_V2 = 'ENTERPRISE_V2',
   ORGANIZATION_V2 = 'ORGANIZATION_V2',
+  ORGANIZATION_V3 = 'ORGANIZATION_V3',
   PRO = 'PRO',
   PRO_V2 = 'PRO_V2'
 }
@@ -2120,6 +2146,14 @@ export type CreateApplicationRegistration = {
   clientSecret: Scalars['String']['output'];
 };
 
+export type CreateApplicationRegistrationBillingPriceInput = {
+  amountCents: Scalars['Int']['input'];
+  applicationRegistrationId: Scalars['String']['input'];
+  freeQuantity?: InputMaybe<Scalars['Int']['input']>;
+  label: Scalars['String']['input'];
+  per?: InputMaybe<ApplicationBillingPriceUnit>;
+};
+
 export type CreateApplicationRegistrationInput = {
   name: Scalars['String']['input'];
   oAuthRedirectUris?: InputMaybe<Array<Scalars['String']['input']>>;
@@ -2160,6 +2194,7 @@ export type CreateCommandMenuItemInput = {
   availabilityNativePageKey?: InputMaybe<Scalars['String']['input']>;
   availabilityObjectMetadataId?: InputMaybe<Scalars['UUID']['input']>;
   availabilityType?: InputMaybe<CommandMenuItemAvailabilityType>;
+  conditionalAvailability?: InputMaybe<Scalars['JSON']['input']>;
   conditionalAvailabilityExpression?: InputMaybe<Scalars['String']['input']>;
   conditionalPinnedExpression?: InputMaybe<Scalars['String']['input']>;
   coreWorkflowVersionId?: InputMaybe<Scalars['UUID']['input']>;
@@ -2574,6 +2609,11 @@ export enum DatabaseEventAction {
   UPDATED = 'UPDATED',
   UPSERTED = 'UPSERTED'
 }
+
+export type DeleteApplicationRegistrationBillingPriceInput = {
+  applicationRegistrationId: Scalars['String']['input'];
+  universalIdentifier: Scalars['String']['input'];
+};
 
 export type DeleteApprovedAccessDomainInput = {
   id: Scalars['UUID']['input'];
@@ -3038,6 +3078,7 @@ export enum FeatureFlagKey {
   IS_ADMIN_CHANNEL_WRITE_ACCESS_RESTORED = 'IS_ADMIN_CHANNEL_WRITE_ACCESS_RESTORED',
   IS_AI_CHAT_INBOX_ENABLED = 'IS_AI_CHAT_INBOX_ENABLED',
   IS_AI_DATA_POLICY_ENABLED = 'IS_AI_DATA_POLICY_ENABLED',
+  IS_APPLICATION_REGISTRATION_PRICING_ENABLED = 'IS_APPLICATION_REGISTRATION_PRICING_ENABLED',
   IS_CHANNEL_VISIBILITY_ENFORCED_ON_API_KEYS = 'IS_CHANNEL_VISIBILITY_ENFORCED_ON_API_KEYS',
   IS_COMMAND_MENU_ITEM_CONDITIONAL_AVAILABILITY_ENABLED = 'IS_COMMAND_MENU_ITEM_CONDITIONAL_AVAILABILITY_ENABLED',
   IS_CONFIGURABLE_SEARCH_FIELDS_ENABLED = 'IS_CONFIGURABLE_SEARCH_FIELDS_ENABLED',
@@ -3050,8 +3091,7 @@ export enum FeatureFlagKey {
   IS_PRIVATE_RECORDS_ENABLED = 'IS_PRIVATE_RECORDS_ENABLED',
   IS_RECORD_GROUP_TABS_ENABLED = 'IS_RECORD_GROUP_TABS_ENABLED',
   IS_RECORD_LEVEL_SHARING_ENABLED = 'IS_RECORD_LEVEL_SHARING_ENABLED',
-  IS_REST_METADATA_API_NEW_FORMAT_DIRECT = 'IS_REST_METADATA_API_NEW_FORMAT_DIRECT',
-  IS_SETTINGS_FORM_AI_ENABLED = 'IS_SETTINGS_FORM_AI_ENABLED'
+  IS_REST_METADATA_API_NEW_FORMAT_DIRECT = 'IS_REST_METADATA_API_NEW_FORMAT_DIRECT'
 }
 
 export type Field = {
@@ -3140,6 +3180,7 @@ export enum FieldMetadataType {
   ACTOR = 'ACTOR',
   ADDRESS = 'ADDRESS',
   ARRAY = 'ARRAY',
+  AVATAR = 'AVATAR',
   BOOLEAN = 'BOOLEAN',
   CURRENCY = 'CURRENCY',
   DATE = 'DATE',
@@ -4345,6 +4386,7 @@ export type Mutation = {
   createAppMessageChannel: MessageChannel;
   createApplicationFileUploads: CreateApplicationFileUploadsResult;
   createApplicationRegistration: CreateApplicationRegistration;
+  createApplicationRegistrationBillingPrice: ApplicationRegistration;
   createApprovedAccessDomain: ApprovedAccessDomain;
   createBillingPaymentMethodSetupIntent: BillingPaymentIntent;
   createCalendarEvent: CreateCalendarEventOutput;
@@ -4396,6 +4438,7 @@ export type Mutation = {
   deleteAppKeyValue: Scalars['Boolean']['output'];
   deleteAppMessageChannel: MessageChannel;
   deleteApplicationRegistration: Scalars['Boolean']['output'];
+  deleteApplicationRegistrationBillingPrice: ApplicationRegistration;
   deleteApprovedAccessDomain: Scalars['Boolean']['output'];
   deleteCommandMenuItem: CommandMenuItem;
   deleteCommunicationRotationGroup: Scalars['Boolean']['output'];
@@ -4588,6 +4631,8 @@ export type Mutation = {
   updateAppMessageChannel: MessageChannel;
   updateApplication: Application;
   updateApplicationRegistration: ApplicationRegistration;
+  updateApplicationRegistrationBilling: ApplicationRegistration;
+  updateApplicationRegistrationBillingPrice: ApplicationRegistration;
   updateApplicationRegistrationVariable: ApplicationRegistrationVariable;
   updateCalendarChannel: CalendarChannel;
   updateCommandMenuItem: CommandMenuItem;
@@ -4842,6 +4887,11 @@ export type MutationCreateApplicationFileUploadsArgs = {
 
 export type MutationCreateApplicationRegistrationArgs = {
   input: CreateApplicationRegistrationInput;
+};
+
+
+export type MutationCreateApplicationRegistrationBillingPriceArgs = {
+  input: CreateApplicationRegistrationBillingPriceInput;
 };
 
 
@@ -5109,6 +5159,11 @@ export type MutationDeleteAppMessageChannelArgs = {
 
 export type MutationDeleteApplicationRegistrationArgs = {
   id: Scalars['String']['input'];
+};
+
+
+export type MutationDeleteApplicationRegistrationBillingPriceArgs = {
+  input: DeleteApplicationRegistrationBillingPriceInput;
 };
 
 
@@ -6027,6 +6082,16 @@ export type MutationUpdateApplicationArgs = {
 
 export type MutationUpdateApplicationRegistrationArgs = {
   input: UpdateApplicationRegistrationInput;
+};
+
+
+export type MutationUpdateApplicationRegistrationBillingArgs = {
+  input: UpdateApplicationRegistrationBillingInput;
+};
+
+
+export type MutationUpdateApplicationRegistrationBillingPriceArgs = {
+  input: UpdateApplicationRegistrationBillingPriceInput;
 };
 
 
@@ -8958,6 +9023,20 @@ export type UpdateApplicationInput = {
   autoUpgrade?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
+export type UpdateApplicationRegistrationBillingInput = {
+  billingOperationAmounts?: InputMaybe<Array<ApplicationBillingOperationAmountInput>>;
+  id: Scalars['String']['input'];
+};
+
+export type UpdateApplicationRegistrationBillingPriceInput = {
+  amountCents: Scalars['Int']['input'];
+  applicationRegistrationId: Scalars['String']['input'];
+  freeQuantity?: InputMaybe<Scalars['Int']['input']>;
+  label: Scalars['String']['input'];
+  per?: InputMaybe<ApplicationBillingPriceUnit>;
+  universalIdentifier: Scalars['String']['input'];
+};
+
 export type UpdateApplicationRegistrationInput = {
   id: Scalars['String']['input'];
   update: UpdateApplicationRegistrationPayload;
@@ -10145,6 +10224,7 @@ export type ViewFilter = {
   createdAt: Scalars['DateTime']['output'];
   fieldMetadataId: Scalars['UUID']['output'];
   id: Scalars['UUID']['output'];
+  isActive: Scalars['Boolean']['output'];
   operand: ViewFilterOperand;
   positionInViewFilterGroup?: Maybe<Scalars['Float']['output']>;
   relationTargetFieldMetadataId?: Maybe<Scalars['UUID']['output']>;
@@ -10160,6 +10240,7 @@ export type ViewFilterGroup = {
   __typename?: 'ViewFilterGroup';
   createdAt: Scalars['DateTime']['output'];
   id: Scalars['UUID']['output'];
+  isActive: Scalars['Boolean']['output'];
   logicalOperator: ViewFilterGroupLogicalOperator;
   parentViewFilterGroupId?: Maybe<Scalars['UUID']['output']>;
   positionInViewFilterGroup?: Maybe<Scalars['Float']['output']>;
@@ -10199,6 +10280,7 @@ export type ViewGroup = {
   createdAt: Scalars['DateTime']['output'];
   fieldValue: Scalars['String']['output'];
   id: Scalars['UUID']['output'];
+  isActive: Scalars['Boolean']['output'];
   isVisible: Scalars['Boolean']['output'];
   position: Scalars['Float']['output'];
   updatedAt: Scalars['DateTime']['output'];
@@ -10231,6 +10313,7 @@ export type ViewSort = {
   direction: ViewSortDirection;
   fieldMetadataId: Scalars['UUID']['output'];
   id: Scalars['UUID']['output'];
+  isActive: Scalars['Boolean']['output'];
   relationTargetFieldMetadataId?: Maybe<Scalars['UUID']['output']>;
   subFieldName?: Maybe<Scalars['String']['output']>;
   updatedAt: Scalars['DateTime']['output'];

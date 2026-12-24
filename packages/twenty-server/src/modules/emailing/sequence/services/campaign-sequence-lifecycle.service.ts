@@ -38,7 +38,6 @@ import {
   validateCampaignSendingSchedule,
   validateCampaignSequence,
 } from 'twenty-shared/utils';
-import { WorkflowActionType } from 'twenty-shared/workflow';
 import chunk from 'lodash.chunk';
 import { In } from 'typeorm';
 import { v4 as uuidv4, v5 as uuidv5 } from 'uuid';
@@ -89,8 +88,6 @@ import { MessageCampaignWorkspaceEntity } from 'src/modules/emailing/standard-ob
 import { MessageListMemberWorkspaceEntity } from 'src/modules/emailing/standard-objects/message-list-member.workspace-entity';
 import { MessageListWorkspaceEntity } from 'src/modules/emailing/standard-objects/message-list.workspace-entity';
 import { WorkflowVersionValidationWorkspaceService } from 'src/modules/workflow/workflow-builder/workflow-validation/workflow-version-validation.workspace-service';
-import { assertFormStepIsValid } from 'src/modules/workflow/workflow-trigger/utils/assert-form-step-is-valid.util';
-import { assertWaitForEventStepIsValid } from 'src/modules/workflow/workflow-trigger/utils/assert-wait-for-event-step-is-valid.util';
 import { WorkspaceMemberWorkspaceEntity } from 'src/modules/workspace-member/standard-objects/workspace-member.workspace-entity';
 
 export type CampaignSendingSchedulePatch = {
@@ -1109,16 +1106,6 @@ export class CampaignSequenceLifecycleService {
         ...loopBody,
       ];
     });
-
-    for (const step of steps) {
-      if (step.type === WorkflowActionType.FORM) {
-        assertFormStepIsValid(step.settings);
-      }
-
-      if (step.type === WorkflowActionType.WAIT_FOR_EVENT) {
-        assertWaitForEventStepIsValid(step.settings);
-      }
-    }
 
     const { workspaceCustomFlatApplication } =
       await this.applicationService.findWorkspaceTwentyStandardAndCustomApplicationOrThrow(

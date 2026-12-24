@@ -404,6 +404,10 @@ import { AddTextPageLayoutFilterTypeFastInstanceCommand } from 'src/database/com
 import { AddBooleanPageLayoutFilterTypeFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-73/2-73-instance-command-fast-1797356699456-add-boolean-page-layout-filter-type';
 import { DefaultWorkspaceRotationOptOutFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-73/2-73-instance-command-fast-1797369737701-default-workspace-rotation-opt-out';
 import { AllowChannelInMultipleRotationGroupsFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-74/2-74-instance-command-fast-1797879068695-allow-channel-in-multiple-rotation-groups';
+import { AddApplicationBillingColumnsFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-75/2-75-instance-command-fast-1797859652981-add-application-billing-columns';
+import { BackfillApplicationRegistrationBillingPricesSlowInstanceCommand } from 'src/database/commands/upgrade-version-command/2-75/2-75-instance-command-slow-1797860480661-backfill-application-registration-billing-prices';
+import { AddIntegrityToApplicationRegistrationVersionFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-75/2-75-instance-command-fast-1797932970008-add-integrity-to-application-registration-version';
+import { AddOverridesToViewChildrenFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-75/2-75-instance-command-fast-1798013416335-add-overrides-to-view-children';
 
 export const INSTANCE_COMMANDS = [
   AddViewFieldGroupIdIndexOnViewFieldFastInstanceCommand,
@@ -810,4 +814,8 @@ export const INSTANCE_COMMANDS = [
   AddBooleanPageLayoutFilterTypeFastInstanceCommand,
   DefaultWorkspaceRotationOptOutFastInstanceCommand,
   AllowChannelInMultipleRotationGroupsFastInstanceCommand,
+  AddApplicationBillingColumnsFastInstanceCommand,
+  BackfillApplicationRegistrationBillingPricesSlowInstanceCommand,
+  AddIntegrityToApplicationRegistrationVersionFastInstanceCommand,
+  AddOverridesToViewChildrenFastInstanceCommand,
 ];

@@ -119,6 +119,13 @@ export class CampaignWorkflowActionService {
       },
       steps: [{ ...actionStep, nextStepIds: [] }, ...loopBodySteps],
       createdBy,
+      identity: {
+        authority: {
+          type: 'workspaceMember',
+          workspaceMemberId: startedBy.workspaceMemberId,
+        },
+        limits: [],
+      },
       status: WorkflowRunStatus.ENQUEUED,
       triggerPayload: payload,
     });

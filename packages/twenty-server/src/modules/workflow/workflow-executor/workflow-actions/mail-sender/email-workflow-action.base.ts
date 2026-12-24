@@ -34,6 +34,7 @@ import { type WorkflowActionOutput } from 'src/modules/workflow/workflow-executo
 import { buildWorkflowActorMetadata } from 'src/modules/workflow/workflow-executor/utils/build-workflow-actor-metadata.util';
 import { findStepOrThrow } from 'src/modules/workflow/workflow-executor/utils/find-step-or-throw.util';
 import { getUserFromAuthContext } from 'src/modules/workflow/workflow-executor/utils/get-user-from-auth-context.util';
+import { type WorkflowStepTool } from 'src/modules/workflow/workflow-executor/workflow-actions/tool-backed/types/workflow-step-tool.type';
 import { type WorkflowSendEmailActionInput } from 'src/modules/workflow/workflow-executor/workflow-actions/mail-sender/types/workflow-send-email-action-input.type';
 import { buildEmailStepLog } from 'src/modules/workflow/workflow-executor/workflow-actions/mail-sender/utils/build-email-step-log.util';
 import { resolveEmailBody } from 'src/modules/workflow/workflow-executor/workflow-actions/mail-sender/utils/resolve-email-body.util';
@@ -56,6 +57,16 @@ export abstract class EmailWorkflowActionBase extends ToolBackedWorkflowAction<W
   }
 
   protected abstract getMode(): EmailOperation;
+
+  protected abstract override getTool(): WorkflowStepTool;
+
+  // The sender is the account picked in the step, so the run is not held to the acting member's own mailboxes
+  protected override executeTool(
+    toolInput: ToolInput,
+    context: ToolExecutionContext,
+  ): Promise<ToolOutput> {
+    return this.getTool().executeWorkflowStep(toolInput, context);
+  }
 
   protected override async preprocessInput(
     rawInput: WorkflowSendEmailActionInput,

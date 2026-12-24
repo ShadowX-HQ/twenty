@@ -2,6 +2,8 @@ export type GoogleChatEventHandlerResult = {
   outcome:
     | 'SKIPPED'
     | 'WELCOMED'
+    | 'SPACE_FORGOTTEN'
+    | 'STOP_REQUESTED'
     | 'HELPED'
     | 'DOMAIN_CONNECTED'
     | 'DOMAIN_CONFLICT'

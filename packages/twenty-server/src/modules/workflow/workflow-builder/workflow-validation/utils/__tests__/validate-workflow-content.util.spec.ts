@@ -280,4 +280,36 @@ describe('validateWorkflowContent', () => {
     ]);
     expect(await getAppEventCodes('slack-app')).toEqual([]);
   });
+
+  it('dispatches LinkedIn validation rules and skips recipient check for system workflows', async () => {
+    const connectionStep = buildStep(
+      WorkflowActionType.SEND_LINKEDIN_CONNECTION,
+      { messageChannelId: '' },
+    );
+    const dmStep = buildStep(WorkflowActionType.SEND_LINKEDIN_DM, {
+      messageChannelId: STEP_ID,
+      message: 'Hello',
+    });
+
+    expect(
+      (
+        await validateWorkflowContent({
+          trigger: manualTrigger,
+          steps: [connectionStep],
+          context,
+        })
+      ).map(({ code, path }) => ({ code, path })),
+    ).toEqual([
+      { code: 'MISSING_SETTING', path: 'settings.input.messageChannelId' },
+      { code: 'MISSING_SETTING', path: 'settings.input.recipientPersonId' },
+    ]);
+
+    expect(
+      await validateWorkflowContent({
+        trigger: manualTrigger,
+        steps: [dmStep],
+        context: { ...context, isSystemWorkflow: true },
+      }),
+    ).toEqual([]);
+  });
 });

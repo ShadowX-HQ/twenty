@@ -115,6 +115,7 @@ export class CoreWorkflowLifecycleWorkspaceService {
     return this.workflowVersionValidationWorkspaceService.validate({
       workspaceId,
       applicationId: coreWorkflow.applicationId,
+      isSystemWorkflow: coreWorkflow.isSystem,
       trigger: coreWorkflowVersion.triggers?.[0] ?? null,
       steps: coreWorkflowVersion.steps,
     });
@@ -138,6 +139,7 @@ export class CoreWorkflowLifecycleWorkspaceService {
       {
         workspaceId,
         applicationId: coreWorkflow.applicationId,
+        isSystemWorkflow: coreWorkflow.isSystem,
         trigger,
         steps,
       },

@@ -28,6 +28,7 @@ type WorkflowVersionContentArgs = {
 
 type WorkflowVersionValidationArgs = WorkflowVersionContentArgs & {
   applicationId: string;
+  isSystemWorkflow?: boolean;
 };
 
 @Injectable()
@@ -90,6 +91,7 @@ export class WorkflowVersionValidationWorkspaceService {
   async validate({
     workspaceId,
     applicationId,
+    isSystemWorkflow,
     trigger,
     steps,
   }: WorkflowVersionValidationArgs): Promise<WorkflowValidationIssue[]> {
@@ -105,6 +107,7 @@ export class WorkflowVersionValidationWorkspaceService {
     const issues = await this.getContentIssues({
       workspaceId,
       applicationId,
+      isSystemWorkflow,
       ...contentWithOutputSchemas,
     });
 
@@ -123,6 +126,7 @@ export class WorkflowVersionValidationWorkspaceService {
   private async getContentIssues({
     workspaceId,
     applicationId,
+    isSystemWorkflow,
     trigger,
     steps,
   }: WorkflowVersionValidationArgs): Promise<WorkflowValidationIssue[]> {
@@ -134,7 +138,7 @@ export class WorkflowVersionValidationWorkspaceService {
     return validateWorkflowContent({
       trigger,
       steps: steps ?? [],
-      context: { ...metadata, application },
+      context: { ...metadata, application, isSystemWorkflow },
     });
   }
 

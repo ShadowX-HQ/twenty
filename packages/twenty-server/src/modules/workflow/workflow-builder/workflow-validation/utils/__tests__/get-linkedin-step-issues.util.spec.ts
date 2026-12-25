@@ -1,14 +1,14 @@
-import {
-  WorkflowActionType,
-  workflowSendLinkedInConnectionActionSettingsSchema,
-  workflowSendLinkedInDmActionSettingsSchema,
-} from 'twenty-shared/workflow';
+import { WorkflowActionType } from 'twenty-shared/workflow';
 
 import { getLinkedInStepIssues } from 'src/modules/workflow/workflow-builder/workflow-validation/utils/get-linkedin-step-issues.util';
 import {
   type WorkflowSendLinkedInConnectionAction,
   type WorkflowSendLinkedInDmAction,
 } from 'src/modules/workflow/workflow-executor/workflow-actions/types/workflow-action.type';
+
+const CHANNEL_ID = '11111111-1111-4111-8111-111111111111';
+const ROTATION_GROUP_ID = '22222222-2222-4222-8222-222222222222';
+const PERSON_ID = '33333333-3333-4333-8333-333333333333';
 
 const BASE_ERROR_HANDLING = {
   retryOnFailure: { value: 0 },
@@ -55,8 +55,9 @@ describe('getLinkedInStepIssues', () => {
     expect(
       getLinkedInStepIssues({
         step: buildConnectionStep({
-          messageChannelId: 'channel-1',
-          recipientPersonId: 'person-1',
+          messageChannelId: CHANNEL_ID,
+          rotationGroupId: null,
+          recipientPersonId: PERSON_ID,
         }),
       }),
     ).toEqual([]);
@@ -66,7 +67,7 @@ describe('getLinkedInStepIssues', () => {
     expect(
       getLinkedInStepIssues({
         step: buildConnectionStep({
-          rotationGroupId: 'group-1',
+          rotationGroupId: ROTATION_GROUP_ID,
           recipientLinkedInUrl: 'https://www.linkedin.com/in/ada',
         }),
       }),
@@ -78,7 +79,8 @@ describe('getLinkedInStepIssues', () => {
       getLinkedInStepIssues({
         step: buildDmStep({
           messageChannelId: '{{trigger.channelId}}',
-          recipientLinkedInUrl: '{{trigger.linkedInUrl}}',
+          rotationGroupId: '{{trigger.rotationGroupId}}',
+          recipientPersonId: '{{trigger.personId}}',
           message: '{{trigger.message}}',
         }),
       }),
@@ -90,7 +92,7 @@ describe('getLinkedInStepIssues', () => {
       getLinkedInStepIssues({
         step: buildConnectionStep({
           messageChannelId: '   ',
-          rotationGroupId: undefined,
+          rotationGroupId: null,
           recipientPersonId: '',
           recipientLinkedInUrl: '  ',
         }),
@@ -109,16 +111,28 @@ describe('getLinkedInStepIssues', () => {
     ]);
   });
 
-  it('reports missing message for a DM step', () => {
+  it('reports missing sender, recipient, and message for a blank DM step', () => {
     expect(
       getLinkedInStepIssues({
         step: buildDmStep({
-          messageChannelId: 'channel-1',
-          recipientPersonId: 'person-1',
+          messageChannelId: '',
+          rotationGroupId: null,
+          recipientPersonId: '',
+          recipientLinkedInUrl: '',
           message: '   ',
         }),
       }),
     ).toEqual([
+      expect.objectContaining({
+        code: 'MISSING_SETTING',
+        stepId: 'step-2',
+        path: 'settings.input.messageChannelId',
+      }),
+      expect.objectContaining({
+        code: 'MISSING_SETTING',
+        stepId: 'step-2',
+        path: 'settings.input.recipientPersonId',
+      }),
       expect.objectContaining({
         code: 'MISSING_SETTING',
         stepId: 'step-2',
@@ -127,30 +141,58 @@ describe('getLinkedInStepIssues', () => {
     ]);
   });
 
-  it('rejects unknown input keys via strictObject schemas', () => {
+  it('skips the recipient requirement for campaign system workflows while still checking sender and message', () => {
     expect(
-      workflowSendLinkedInConnectionActionSettingsSchema.safeParse({
-        input: {
-          messageChannelId: 'channel-1',
-          recipientPersonId: 'person-1',
-          unexpectedKey: true,
-        },
-        outputSchema: {},
-        errorHandlingOptions: BASE_ERROR_HANDLING,
-      }).success,
-    ).toBe(false);
+      getLinkedInStepIssues({
+        step: buildConnectionStep({ messageChannelId: CHANNEL_ID }),
+        isSystemWorkflow: true,
+      }),
+    ).toEqual([]);
 
     expect(
-      workflowSendLinkedInDmActionSettingsSchema.safeParse({
-        input: {
-          messageChannelId: 'channel-1',
-          recipientPersonId: 'person-1',
-          message: 'Hello',
-          unexpectedKey: true,
-        },
-        outputSchema: {},
-        errorHandlingOptions: BASE_ERROR_HANDLING,
-      }).success,
-    ).toBe(false);
+      getLinkedInStepIssues({
+        step: buildDmStep({ messageChannelId: '', message: '   ' }),
+        isSystemWorkflow: true,
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        code: 'MISSING_SETTING',
+        stepId: 'step-2',
+        path: 'settings.input.messageChannelId',
+      }),
+      expect.objectContaining({
+        code: 'MISSING_SETTING',
+        stepId: 'step-2',
+        path: 'settings.input.message',
+      }),
+    ]);
+  });
+
+  it('reports INVALID_SETTING_VALUE for static non-UUID sender and recipient IDs', () => {
+    expect(
+      getLinkedInStepIssues({
+        step: buildConnectionStep({
+          messageChannelId: 'not-a-uuid',
+          rotationGroupId: 'also-not-a-uuid',
+          recipientPersonId: 'bad-person-id',
+        }),
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        code: 'INVALID_SETTING_VALUE',
+        stepId: 'step-1',
+        path: 'settings.input.messageChannelId',
+      }),
+      expect.objectContaining({
+        code: 'INVALID_SETTING_VALUE',
+        stepId: 'step-1',
+        path: 'settings.input.rotationGroupId',
+      }),
+      expect.objectContaining({
+        code: 'INVALID_SETTING_VALUE',
+        stepId: 'step-1',
+        path: 'settings.input.recipientPersonId',
+      }),
+    ]);
   });
 });

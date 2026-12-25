@@ -472,6 +472,14 @@ const SettingsApplicationRegistrationMonitoring = lazy(() =>
   ),
 );
 
+const SettingsApplicationRegistrationPrice = lazy(() =>
+  import('~/pages/settings/applications/SettingsApplicationRegistrationPrice').then(
+    (module) => ({
+      default: module.SettingsApplicationRegistrationPrice,
+    }),
+  ),
+);
+
 const SettingsSkillForm = lazy(() =>
   import('~/pages/settings/ai/SettingsSkillForm').then((module) => ({
     default: module.SettingsSkillForm,
@@ -1223,6 +1231,14 @@ const createSettingsRouteElements = ({
       <Route
         path={SettingsPath.ApplicationRegistrationMonitoring}
         element={<SettingsApplicationRegistrationMonitoring />}
+      />
+      <Route
+        path={SettingsPath.ApplicationRegistrationNewPrice}
+        element={<SettingsApplicationRegistrationPrice />}
+      />
+      <Route
+        path={SettingsPath.ApplicationRegistrationPriceDetail}
+        element={<SettingsApplicationRegistrationPrice />}
       />
       <Route
         path={LEGACY_APPLICATION_REGISTRATION_DETAIL_PATH}

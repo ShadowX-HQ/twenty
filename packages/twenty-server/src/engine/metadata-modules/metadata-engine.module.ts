@@ -45,6 +45,7 @@ import { ViewModule } from 'src/engine/metadata-modules/view/view.module';
 import { McpServerModule } from 'src/engine/metadata-modules/mcp-server/mcp-server.module';
 import { WebhookModule } from 'src/engine/metadata-modules/webhook/webhook.module';
 import { WorkspaceMetadataVersionModule } from 'src/engine/metadata-modules/workspace-metadata-version/workspace-metadata-version.module';
+import { EventStreamModule } from 'src/engine/subscriptions/event-stream.module';
 
 @Module({
   imports: [
@@ -57,6 +58,7 @@ import { WorkspaceMetadataVersionModule } from 'src/engine/metadata-modules/work
     LogicFunctionLayerModule,
     SkillModule,
     EventMetadataModule,
+    EventStreamModule,
     CommandMenuItemModule,
     MetadataTranslationModule,
     NavigationMenuItemModule,

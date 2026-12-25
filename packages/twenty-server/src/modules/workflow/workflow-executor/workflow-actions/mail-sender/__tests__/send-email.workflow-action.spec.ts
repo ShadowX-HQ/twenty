@@ -47,7 +47,9 @@ const ROTATION_CHANNEL_ID = '20202020-7777-4777-8777-777777777777';
 
 describe('SendEmailWorkflowAction', () => {
   let action: SendEmailWorkflowAction;
-  let mockSendEmailTool: jest.Mocked<Pick<SendEmailTool, 'execute'>>;
+  let mockSendEmailTool: jest.Mocked<
+    Pick<SendEmailTool, 'execute' | 'executeWorkflowStep'>
+  >;
   let connectedAccountRepository: { find: jest.Mock };
   let userWorkspaceRepository: { findOne: jest.Mock };
   let workspaceMemberRepository: { findOne: jest.Mock };
@@ -60,7 +62,8 @@ describe('SendEmailWorkflowAction', () => {
     jest.clearAllMocks();
 
     mockSendEmailTool = {
-      execute: jest.fn().mockResolvedValue({
+      execute: jest.fn(),
+      executeWorkflowStep: jest.fn().mockResolvedValue({
         result: { success: true },
         error: undefined,
       }),
@@ -136,7 +139,8 @@ describe('SendEmailWorkflowAction', () => {
       },
     });
 
-  const executedBody = () => mockSendEmailTool.execute.mock.calls[0][0].body;
+  const executedBody = () =>
+    mockSendEmailTool.executeWorkflowStep.mock.calls[0][0].body;
 
   describe('email body handling', () => {
     it('should prepare TipTap JSON for the shared email compiler', async () => {
@@ -306,7 +310,7 @@ describe('SendEmailWorkflowAction', () => {
         'Invalid email document',
       );
 
-      expect(mockSendEmailTool.execute).not.toHaveBeenCalled();
+      expect(mockSendEmailTool.executeWorkflowStep).not.toHaveBeenCalled();
     });
 
     it('should send an empty document when the step has no body', async () => {
@@ -346,7 +350,7 @@ describe('SendEmailWorkflowAction', () => {
 
       await executeWithSender(WORKSPACE_MEMBER_ID);
 
-      expect(mockSendEmailTool.execute).toHaveBeenCalledWith(
+      expect(mockSendEmailTool.executeWorkflowStep).toHaveBeenCalledWith(
         expect.objectContaining({ connectedAccountId: MEMBER_ACCOUNT_ID }),
         expect.any(Object),
       );
@@ -372,7 +376,7 @@ describe('SendEmailWorkflowAction', () => {
 
       await executeWithSender(WORKSPACE_MEMBER_ID);
 
-      expect(mockSendEmailTool.execute).toHaveBeenCalledWith(
+      expect(mockSendEmailTool.executeWorkflowStep).toHaveBeenCalledWith(
         expect.objectContaining({ connectedAccountId: MEMBER_ACCOUNT_ID }),
         expect.any(Object),
       );
@@ -398,7 +402,7 @@ describe('SendEmailWorkflowAction', () => {
 
       await executeWithSender(WORKSPACE_MEMBER_ID);
 
-      expect(mockSendEmailTool.execute).toHaveBeenCalledWith(
+      expect(mockSendEmailTool.executeWorkflowStep).toHaveBeenCalledWith(
         expect.objectContaining({ connectedAccountId: MEMBER_ACCOUNT_ID }),
         expect.any(Object),
       );
@@ -410,7 +414,7 @@ describe('SendEmailWorkflowAction', () => {
       await executeWithSender(WORKSPACE_MEMBER_ID);
 
       expect(connectedAccountRepository.find).not.toHaveBeenCalled();
-      expect(mockSendEmailTool.execute).toHaveBeenCalledWith(
+      expect(mockSendEmailTool.executeWorkflowStep).toHaveBeenCalledWith(
         expect.objectContaining({ connectedAccountId: WORKSPACE_MEMBER_ID }),
         expect.any(Object),
       );
@@ -421,8 +425,8 @@ describe('SendEmailWorkflowAction', () => {
 
       await executeWithSender(WORKSPACE_MEMBER_ID);
 
-      expect(mockSendEmailTool.execute).toHaveBeenCalledTimes(1);
-      expect(mockSendEmailTool.execute).toHaveBeenCalledWith(
+      expect(mockSendEmailTool.executeWorkflowStep).toHaveBeenCalledTimes(1);
+      expect(mockSendEmailTool.executeWorkflowStep).toHaveBeenCalledWith(
         expect.any(Object),
         expect.objectContaining({
           actorMetadata: {
@@ -451,7 +455,7 @@ describe('SendEmailWorkflowAction', () => {
         runInfo: { workspaceId: 'workspace-1', workflowRunId: 'run-1' },
       });
 
-      expect(mockSendEmailTool.execute).toHaveBeenCalledWith(
+      expect(mockSendEmailTool.executeWorkflowStep).toHaveBeenCalledWith(
         expect.objectContaining({ fromHandle: 'sales@company.com' }),
         expect.any(Object),
       );
@@ -470,7 +474,7 @@ describe('SendEmailWorkflowAction', () => {
         runInfo: { workspaceId: 'workspace-1', workflowRunId: 'run-1' },
       });
 
-      expect(mockSendEmailTool.execute).toHaveBeenCalledWith(
+      expect(mockSendEmailTool.executeWorkflowStep).toHaveBeenCalledWith(
         expect.objectContaining({ fromHandle: 'john@example.com' }),
         expect.any(Object),
       );
@@ -486,8 +490,23 @@ describe('SendEmailWorkflowAction', () => {
       await expect(executeWithSender(WORKSPACE_MEMBER_ID)).rejects.toThrow(
         `Workspace member '${WORKSPACE_MEMBER_ID}' has no connected account that can send email`,
       );
-      expect(mockSendEmailTool.execute).not.toHaveBeenCalled();
+      expect(mockSendEmailTool.executeWorkflowStep).not.toHaveBeenCalled();
     });
+  });
+
+  it('sends from the account picked in the step without holding the run to its own mailboxes', async () => {
+    await action.execute({
+      currentStepId: 'step-1',
+      steps: [buildSendEmailStep(emailInput)],
+      context: {},
+      runInfo: { workspaceId: 'workspace-1', workflowRunId: 'run-1' },
+    });
+
+    expect(mockSendEmailTool.executeWorkflowStep).toHaveBeenCalledWith(
+      expect.objectContaining({ connectedAccountId: 'account-1' }),
+      expect.any(Object),
+    );
+    expect(mockSendEmailTool.execute).not.toHaveBeenCalled();
   });
 
   describe('step type guard', () => {
@@ -506,7 +525,7 @@ describe('SendEmailWorkflowAction', () => {
         }),
       ).rejects.toThrow('Step is not a send-email action');
 
-      expect(mockSendEmailTool.execute).not.toHaveBeenCalled();
+      expect(mockSendEmailTool.executeWorkflowStep).not.toHaveBeenCalled();
     });
   });
 
@@ -560,7 +579,7 @@ describe('SendEmailWorkflowAction', () => {
         runInfo: { workspaceId: 'workspace-1', workflowRunId: 'run-1' },
       });
 
-      expect(mockSendEmailTool.execute).toHaveBeenCalledWith(
+      expect(mockSendEmailTool.executeWorkflowStep).toHaveBeenCalledWith(
         expect.objectContaining({
           connectedAccountId: MEMBER_ACCOUNT_ID,
           fromHandle: 'alice@acme.com',
@@ -605,7 +624,7 @@ describe('SendEmailWorkflowAction', () => {
         },
       });
       workspaceMemberRepository.findOne.mockResolvedValue(null);
-      mockSendEmailTool.execute.mockResolvedValue({
+      mockSendEmailTool.executeWorkflowStep.mockResolvedValue({
         success: false,
         message: 'SMTP rejected',
         error: 'SMTP rejected',
@@ -657,7 +676,7 @@ describe('SendEmailWorkflowAction', () => {
       ).rejects.toThrow(
         'No accounts in this rotation group are currently available (ALL_ACCOUNTS_TEMPORARILY_UNAVAILABLE); next retry at 2026-12-10T00:00:00.000Z',
       );
-      expect(mockSendEmailTool.execute).not.toHaveBeenCalled();
+      expect(mockSendEmailTool.executeWorkflowStep).not.toHaveBeenCalled();
       expect(
         mockCommunicationRotationService.recordSend,
       ).not.toHaveBeenCalled();

@@ -862,6 +862,33 @@ describe('BullMQDriver worker capacity gauges', () => {
     ]);
   });
 
+  it('reports the configured concurrency override from concurrencyConfigVariable', async () => {
+    const localCreateMultiObservableGauge = jest.fn();
+    const localDriver = new BullMQDriver(
+      {} as never,
+      { createMultiObservableGauge: localCreateMultiObservableGauge } as never,
+      { get: jest.fn(() => 7) } as never,
+      {} as never,
+    );
+
+    localDriver.register(MessageQueue.logicFunctionQueue);
+    localDriver.work(MessageQueue.logicFunctionQueue, jest.fn(), {
+      concurrency: 20,
+      concurrencyConfigVariable: 'LOGIC_FUNCTION_QUEUE_CONCURRENCY',
+    });
+    localDriver.onModuleInit();
+
+    const gauge = localCreateMultiObservableGauge.mock.calls
+      .map(([options]) => options)
+      .find(
+        (options) => options.metricName === 'twenty_queue_worker_concurrency',
+      );
+
+    await expect(gauge?.callback()).resolves.toEqual([
+      { value: 7, attributes: { queue: MessageQueue.logicFunctionQueue } },
+    ]);
+  });
+
   it('reports the global concurrency only for the queues that set one', async () => {
     await expect(
       collectGauge('twenty_queue_global_concurrency'),

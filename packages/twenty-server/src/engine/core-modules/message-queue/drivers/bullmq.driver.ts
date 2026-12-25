@@ -522,7 +522,9 @@ export class BullMQDriver
       },
     };
 
-    this.workerOptionsMap[queueName] = options;
+    this.workerOptionsMap[queueName] = isDefined(options)
+      ? { ...options, concurrency: resolvedConcurrency }
+      : options;
 
     void this.writeGlobalConcurrency(queueName, options?.globalConcurrency);
 

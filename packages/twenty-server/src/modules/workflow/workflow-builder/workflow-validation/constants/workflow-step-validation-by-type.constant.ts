@@ -5,6 +5,7 @@ import { type WorkflowStepRule } from 'src/modules/workflow/workflow-builder/wor
 import { getCodeStepCompilationIssues } from 'src/modules/workflow/workflow-builder/workflow-validation/utils/get-code-step-compilation-issues.util';
 import { getEmailStepBodyIssues } from 'src/modules/workflow/workflow-builder/workflow-validation/utils/get-email-step-body-issues.util';
 import { getFormStepIssues } from 'src/modules/workflow/workflow-builder/workflow-validation/utils/get-form-step-issues.util';
+import { getLinkedInStepIssues } from 'src/modules/workflow/workflow-builder/workflow-validation/utils/get-linkedin-step-issues.util';
 import { getPickRecordLoadBalanceIssues } from 'src/modules/workflow/workflow-builder/workflow-validation/utils/get-pick-record-load-balance-issues.util';
 import { getWaitForEventNameIssues } from 'src/modules/workflow/workflow-builder/workflow-validation/utils/get-wait-for-event-name-issues.util';
 import { validateWorkflowAiAgentStep } from 'src/modules/workflow/workflow-builder/workflow-validation/utils/validate-workflow-ai-agent-step.util';
@@ -91,8 +92,14 @@ export const WORKFLOW_STEP_VALIDATION_BY_TYPE: WorkflowStepValidationByType = {
     settings: [],
     rules: [getEmailStepBodyIssues],
   },
-  [WorkflowActionType.SEND_LINKEDIN_CONNECTION]: NO_VALIDATION,
-  [WorkflowActionType.SEND_LINKEDIN_DM]: NO_VALIDATION,
+  [WorkflowActionType.SEND_LINKEDIN_CONNECTION]: {
+    settings: [],
+    rules: [getLinkedInStepIssues],
+  },
+  [WorkflowActionType.SEND_LINKEDIN_DM]: {
+    settings: [],
+    rules: [getLinkedInStepIssues],
+  },
   [WorkflowActionType.UPDATE_RECORD]: {
     settings: [
       { kind: 'OBJECT_REFERENCE', inputKey: 'objectName' },
